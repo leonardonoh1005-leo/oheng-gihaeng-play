@@ -5,6 +5,16 @@
     return '<svg class="element-icon '+key+'" aria-hidden="true" focusable="false"><use href="#icon-'+key+'"></use></svg>';
   }
   const $ = id => document.getElementById(id);
+  // Keep one live matchup diagram when it moves between the board and Battle Info.
+  const affinityPanel=document.querySelector('.battle-affinity');
+  const commandDesk=document.querySelector('.desk');
+  const compactBoard=matchMedia('(max-width: 700px) and (max-height: 720px), (orientation: landscape) and (max-height: 520px)');
+  function placeAffinityPanel(){
+    if(compactBoard.matches)$('route').after(affinityPanel);
+    else commandDesk.before(affinityPanel);
+  }
+  compactBoard.addEventListener('change',placeAffinityPanel);
+  placeAffinityPanel();
   const elements = {
     wood: ['木',t('목'),'#386448','#ebefe0'], fire: ['火',t('화'),'#a34532','#f7e8d9'],
     earth: ['土',t('토'),'#816125','#f3ebce'], metal: ['金',t('금'),'#566172','#e8eaed'],
@@ -615,6 +625,7 @@
     const hand=evaluateHand(s.hand);
     const enc=encounters[s.stage],f=committed ?? forecast(hand);
     $('chapter').textContent=t('제1장 · 청죽림　')+(s.stage+1)+' / '+encounters.length+t('단계')+(enc.boss?t(' · 최종 보스전'):'');
+    $('chapter').dataset.short=(s.stage+1)+' / '+encounters.length+(enc.boss?' · '+(isEnglish?'Boss':'보스'):'');
     $('location').textContent=enc.area;
     $('route').innerHTML=encounters.map((step,i)=>i===s.stage?'<strong aria-current="step">'+step.stop+'</strong>':'<span>'+step.stop+(i<s.stage?' ✓':'')+'</span>').join('<i></i>');
     $('affinity').innerHTML=elementIcon(enc.element)+(enc.boss?t('최종 보스 · '):'')+elements[enc.element][1]+t(' 속성');$('foe').textContent=enc.foe;
@@ -625,6 +636,7 @@
       $(id+'Name').setAttribute('aria-label',memberLabel(id));
       $(id+'Name').title=memberLabel(id);
       $(id+'Hp').textContent=hp+' / '+maxHp;
+      $(id+'Hp').dataset.hp=hp;
       $(id+'State').textContent=hp===0?t('전투 불능'):s.acted.has(id)?t('행동 완료'):id===s.actor?t('행동'):t('대기');
       meter.max=maxHp;meter.value=hp;
       const growth=s.growth[id], xpBar=$(id+'XP'), needed=nextLevelXP(growth.level);
@@ -638,10 +650,11 @@
     const [name,power]=attack();
     $('intentLabel').textContent=s.phase?t('현재 행동'):t('적의 기척');
     $('intent').textContent=s.phase || (s.outcome?t('전투 종료'):enc.foe+' · '+name+t(' 준비 (기본 피해 ')+power+')');
+    $('intent').dataset.short=s.phase || (s.outcome?t('전투 종료'):name+' · '+t('피해 ')+power);
     const defender=party[s.actor];
     $('incomingPreview').textContent=inputLocked()?'':enc.foe+'('+elements[enc.element][1]+') → '+defender.name+'('+elements[defender.element][1]+') · '+f.incomingMatch.label+' ×'+f.incomingMatch.factor+' · '+(f.interrupted?t('선제 처치로 받을 피해 0'):t('상성 적용 ')+f.incoming+(f.block?t(' − 방어 ')+f.blocked:'')+t(' → 받을 피해 ')+f.received);
     const marked=s.markedTarget;
-    let soloNotice='';
+    let soloNotice='', shortNotice='';
     if(marked && !s.outcome && s.enemy>0 && s.hp[marked]>0){
       const previewCover=!inputLocked() && ((s.move==='cover' && canCover(s.actor)) || f.skillCover);
       const receiver=s.soloTarget || s.coverer || (previewCover && s.hp[s.actor]+(f.healTarget===s.actor?f.heal:0)>f.received?s.actor:marked);
@@ -651,30 +664,40 @@
       if(receiver!==marked)soloNotice+=' → '+party[receiver].name+(previewCover?t(' (엄호 확정 시)'):t(' (엄호 중)'));
       soloNotice+=t(' · 예상 피해 ')+strike.incoming;
       if(previewCover && s.hp[s.actor]+(f.healTarget===s.actor?f.heal:0)<=f.received)soloNotice+=t(' · 엄호자가 이번 공방에 쓰러질 예정');
+      shortNotice=(enc.solo?strike.technique:t('표적'))+' → '+party[marked].name+(receiver!==marked?' → '+party[receiver].name:'')+' · '+t('피해 ')+strike.damage;
       if(strike.blocked){
         soloNotice+=' → '+strike.damage+' ('+(previewGuard?t('방어 확정 시'):t('방어 유지 중'))+')';
       }
     }
     $('soloNotice').textContent=soloNotice;
+    $('soloNotice').dataset.short=shortNotice;
+    $('intentDetail').textContent=[$('intent').textContent,soloNotice].filter(Boolean).join(' · ');
     $('slotHint').textContent=s.vines&&s.move==='attack'&&items[s.equipped[s.actor]].kind==='spear'&&!s.hand.includes('fire')&&heroCanReroll()
       ?t('덩굴이 남았다. 화를 노려 다시 돌릴까, 지금 패로 버틸까?')
       :t('남길 기운을 눌러 고정하세요. 다음 공방의 첫 스핀은 무료입니다.');
     const weapon=items[s.equipped[s.actor]], stats=growthStats(s.actor);
     const effects=handEffects(weapon,f);
+    const tileNotes=[];
     s.hand.forEach((key,i)=>{
       const btn=slotButtons[i];
       const [,label,tone,tile]=elements[key];
       btn.style.setProperty('--tile',tile);btn.style.setProperty('--tone',tone);
       const power=(i===2?t('최종 '):t('누적 '))+hand.powers[i]+'%';
       const [condition,effect]=effects[key];
+      const note=document.createElement('li');
+      note.textContent=(i+1)+' · '+label+' · '+condition+' · '+effect;
+      tileNotes.push(note);
       btn.innerHTML='<span class="slot-number" aria-hidden="true">'+(i+1)+'</span><strong>'+elementIcon(key)+'</strong><b class="slot-power">'+power+'</b><span class="slot-effect"><small>'+condition+'</small><b>'+effect+'</b></span><small>'+label+'·'+t(elementRoles[key])+' · '+(s.locks[i]?t('고정됨'):t('고정'))+'</small>';
+      btn.lastElementChild.dataset.short=label+(s.locks[i]?' ✓':'');
       btn.setAttribute('aria-label',(i+1)+t('번째 칸 ')+label+' '+t(elementRoles[key])+t(' 패, ')+power+', '+condition+' · '+effect+t(', 고정'));btn.setAttribute('aria-pressed',s.locks[i]);btn.disabled=inputLocked();
     });
+    $('tileNotes').replaceChildren(...tileNotes);
     renderRelations(hand.relations);
     const locked=s.locks.every(Boolean);
     $('spin').disabled=inputLocked()||locked||!heroCanReroll();
     $('spin').textContent=s.hp[s.protagonist]===0?party[s.protagonist].name+t(' 전투 불능 · 현재 패로 행동'):locked?t('모든 칸 고정됨'):s.heroQi<10?t('내공 부족 · 현재 패로 행동'):t('다시 돌리기 · ')+party[s.protagonist].name+t(' 내공 10');
-    $('attackMove').innerHTML=elementIcon(weaponElements[weapon.kind])+itemName(weapon)+t(' 공격');
+    $('attackMove').innerHTML=elementIcon(weaponElements[weapon.kind])+'<span class="move-gear">'+itemName(weapon)+'</span>'+t(' 공격');
+    $('attackMove').setAttribute('aria-label',itemName(weapon)+t(' 공격'));
     for(const btn of buttons){btn.setAttribute('aria-pressed',btn.dataset.move===s.move);btn.disabled=inputLocked();}
     const job=jobs[s.job[s.actor]];
     $('jobSkill').hidden=!job;
@@ -684,13 +707,17 @@
       $('skillCost').textContent=s.skillUsed[s.actor]?t('사용 완료'):job.weapon && weapon.kind!==job.weapon?moveLabels[job.weapon]+t(' 필요'):t('전투당 1회');
       $('jobSkill').title=job.effect;
     }
+    if(job)$('skillCost').dataset.short=s.skillUsed[s.actor]?'0/1':job.weapon && weapon.kind!==job.weapon?moveLabels[job.weapon]+t(' 필요'):'1/1';
+    $('coverCost').dataset.short=party[s.actor].cover?'×'+coverUses(s.actor):'—';
     $('cover').disabled=inputLocked()||!canCover(s.actor);
     $('coverCost').textContent=party[s.actor].cover?party[s.actor].cover+' '+coverUses(s.actor)+(s.actor==='hero'?t('개'):t('회')):t('엄호 기술 없음');
     $('chain').textContent=s.vines && weapon.kind==='spear'?(s.hand.includes('fire') || s.move==='skill' && s.job[s.actor]==='warrior'?t('목생화 · 점화 가능'):t('덩굴 · 화 패 필요')):itemEffect(weapon);
     for(const btn of actors.querySelectorAll('button')){
       btn.setAttribute('aria-pressed',btn.dataset.actor===s.actor);btn.disabled=inputLocked()||!canAct(btn.dataset.actor);
       const id=btn.dataset.actor;
-      btn.textContent=memberLabel(id)+(s.hp[id]===0?t(' · 전투 불능'):s.acted.has(id)?t(' · 완료'):'');
+      const state=s.hp[id]===0?t(' · 전투 불능'):s.acted.has(id)?t(' · 완료'):'';
+      btn.innerHTML='<span class="actor-full">'+memberLabel(id)+state+'</span><span class="actor-short">'+elementIcon(party[id].element)+party[id].name+(s.hp[id]===0?' ×':s.acted.has(id)?' ✓':'')+'</span>';
+      btn.setAttribute('aria-label',memberLabel(id)+state);
     }
     const growth=s.growth[s.actor];
     $('growthName').textContent=(s.actor===s.protagonist?t('주인공 · '):'')+memberLabel(s.actor)+(job?' · '+job.name:'');
@@ -1065,7 +1092,7 @@
   $('inventoryDone').onclick=()=>{
     inventory.close();
     if(s.preparing){
-      s.preparing=false;render();$('act').focus();
+      s.preparing=false;render();$('act').focus({preventScroll:true});
     }
   };
   $('dropRates').textContent=t('일반 장비 ')+weaponDropRates.common+t('%, 희귀 장비 ')+weaponDropRates.rare+t('%, 미획득 ')+(100-weaponDropRates.common-weaponDropRates.rare)+'%';

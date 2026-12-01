@@ -707,7 +707,12 @@
     if(popupHead)drawCombatPopup(...popupHead,combatPopup,now);
     frame=requestAnimationFrame(draw);
   }
-  function resize(){width=Math.max(120,Math.round(canvas.clientWidth*160/canvas.clientHeight));canvas.width=width;canvas.height=160;background();}
+  function resize(){
+    const {clientWidth,clientHeight}=canvas;
+    if(!clientWidth || !clientHeight)return;
+    width=Math.max(120,Math.round(clientWidth*160/clientHeight));
+    canvas.width=width;canvas.height=160;background();
+  }
   function showPopup(receiver,parts,protectedActor=null){
     ctx.save();ctx.font=popupFont;
     const space=ctx.measureText(' ').width;

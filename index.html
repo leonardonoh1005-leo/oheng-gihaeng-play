@@ -2,13 +2,13 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#eeeadf">
 <title>오행기행 · 청죽림 전투</title>
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=mobile-board-1">
 <script defer src="locale.js"></script>
-<script defer src="landscape.js"></script>
-<script defer src="game.js"></script>
+<script defer src="landscape.js?v=mobile-board-1"></script>
+<script defer src="game.js?v=mobile-board-1"></script>
 </head>
 <body>
 <svg class="element-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -84,10 +84,11 @@
 <dialog id="details" aria-labelledby="detailsTitle">
 <div class="dialoghead"><h2 id="detailsTitle">전투 정보</h2><form method="dialog"><button class="close">닫기</button></form></div>
 <div id="route" aria-label="여정 진행도"></div>
+<ul id="tileNotes" aria-label="기운 패"></ul>
 <div class="growth"><strong id="growthName"></strong><button id="promote" type="button" class="outline" hidden>전직 선택</button><span id="growthXP"></span><span id="growthStats"></span><button type="button" id="invest" class="outline" hidden></button></div>
 <div class="target-match" role="group" aria-label="장비에서 적으로 가는 최종 피해"><span id="targetWeapon"></span><b id="targetRelation" class="affinity-mark"></b><span id="targetFoe"></span><strong id="damageResult"></strong></div>
 <div class="preview"><strong id="moveName"></strong><p id="preview"></p></div>
-<p id="incomingPreview"></p><p id="chain"></p><p class="sub" id="slotHint"></p>
+<p id="intentDetail"></p><p id="incomingPreview"></p><p id="chain"></p><p class="sub" id="slotHint"></p>
 <section class="log"><h2>전투 기록</h2><ol id="log"></ol></section>
 </dialog>
 <dialog id="inventory" aria-labelledby="inventoryTitle">
