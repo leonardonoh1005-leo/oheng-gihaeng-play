@@ -1,0 +1,801 @@
+// A small pixel-art stage. The terrain is cached so only fighters and motes move.
+(() => {
+  const canvas = document.getElementById('scene');
+  const ctx = canvas.getContext('2d');
+  const bg = document.createElement('canvas');
+  const art = bg.getContext('2d');
+  let width = 640, stage = 0, vines = false, motion = null, frame = 0;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const ground = 116;
+  function random(seed) {
+    return () => { seed = (1664525 * seed + 1013904223) >>> 0; return seed / 4294967296; };
+  }
+  function rect(c,x,y,w,h,color) { c.fillStyle=color; c.fillRect(Math.round(x),Math.round(y),w,h); }
+  function poly(c,points,color) {
+    c.fillStyle=color; c.beginPath();
+    points.forEach(([x,y],i)=>i ? c.lineTo(x,y) : c.moveTo(x,y));
+    c.closePath(); c.fill();
+  }
+  function line(c,x,y,ex,ey,color,thick=1) {
+    c.strokeStyle=color; c.lineWidth=thick; c.beginPath(); c.moveTo(x,y); c.lineTo(ex,ey); c.stroke();
+  }
+  function bamboo(x,base,h,color,flip) {
+    const top=x+flip*h*.13;
+    line(art,x,base,top,base-h,color,2);
+    for(let j=1;j<=6;j++){
+      const y=base-j*h/7, bx=x+flip*j*h*.13/7, dir=j%2?1:-1;
+      rect(art,bx-1,y,3,1,'#98aa83');
+      const tip=bx+dir*(6+j);
+      line(art,bx,y,tip,y-7,color);
+      for(let k=0;k<3;k++)poly(art,[[tip-dir*k*3,y-7+k],[tip+dir*(6-k*2),y-14+k*3],[tip+dir*(2-k*2),y-7+k]],color);
+    }
+  }
+  function background(){
+    bg.width=width; bg.height=160;
+    const rng=random(532+stage);
+    const skies=['#b6d1ba','#dec3a0','#b2ca94','#96b4c4','#c78066'];
+    rect(art,0,0,width,160,skies[stage]);
+    art.fillStyle=['#f9dfa1','#f8d19b','#eff2bb','#e3f2e6','#ffc26f'][stage];art.beginPath();art.arc(width*.65,27,12,0,Math.PI*2);art.fill();
+    for(let j=0;j<25;j++) rect(art,rng()*width,rng()*72,12+rng()*40,1,stage?'#ead4ae':'#cbd9be');
+    const pal=stage?['#b3ae9b','#929b90','#677e73']:['#9bb8a8','#7ea399','#5b8780'];
+    for(let layer=0;layer<3;layer++){
+      const points=[[-8,114]];
+      for(let x=-8;x<width+8;x+=2){
+        const y=34+layer*17+Math.sin(x/(32+layer*5)+layer*3)*13+Math.sin(x/15+layer)*7+Math.sin(x/6)*2;
+        points.push([x,Math.round(y+rng()*2)]);
+      }
+      points.push([width+8,114]);poly(art,points,pal[layer]);
+      for(let j=0;j<11;j++)rect(art,rng()*width,45+layer*18+rng()*12,10+rng()*43,1,stage?'#bcbda4':'#adc6ae');
+    }
+    // Roof and timber posts above the far bank.
+    const gate=Math.round(width*.59);
+    rect(art,gate-10,72,3,17,'#556e61');rect(art,gate+8,71,3,18,'#556e61');
+    poly(art,[[gate-18,70],[gate-12,70],[gate-4,66],[gate,61],[gate+4,66],[gate+12,70],[gate+18,69],[gate+14,73],[gate-14,73]],'#3e655e');
+    rect(art,gate-12,73,24,2,'#9e946c');
+    if(stage===4){
+      rect(art,gate-19,80,39,10,'#615b50');
+      for(const x of [gate-16,gate+16]){
+        rect(art,x-2,70,4,10,'#51473c');
+        poly(art,[[x-4,70],[x-3,63],[x,65],[x+3,56],[x+4,67],[x+2,71]],'#ffb751');
+      }
+    }
+    rect(art,0,91,width,18,stage?'#81978b':'#83aca1');
+    for(let j=0;j<width*.4;j++)rect(art,rng()*width,92+rng()*16,2+rng()*9,1,'#b4c6aa');
+    poly(art,[[0,103],[width*.22,96],[width*.41,109],[width*.68,102],[width,98],[width,160],[0,160]],stage?'#78846d':'#718d70');
+    for(let i=0;i<width/10;i++){const x=rng()*width; if(x<width*.21||x>width*.81)bamboo(x,105+rng()*10,25+rng()*54,'#547968',rng()<.5?-1:1);}
+    poly(art,[[0,125],[width*.21,114],[width*.38,112],[width*.67,112],[width,119],[width,139],[width*.61,127],[width*.31,130],[0,143]],stage?'#c0a785':'#baa984');
+    for(let j=0;j<width*.85;j++)rect(art,rng()*width,121+rng()*38,1+rng()*5,1,rng()<.5?'#83906e':'#9ca185');
+    for(const edge of [0,width]){
+      for(let i=0;i<8;i++)bamboo(edge+(edge?-1:1)*rng()*width*.075,138+rng()*24,70+rng()*90,'#2f584f',edge?-1:1);
+    }
+    for(let i=0;i<width/5;i++){const x=rng()*width,y=145+rng()*16;line(art,x,y,x-2,y-3-rng()*4,'#496b55');}
+  }
+  let equipment={}, partyHp={};
+  let arrivalFrame=0;
+  let markedTarget=null, selectedActor=null, combatPopup=null;
+  let partyJobs={};
+  const outfits={
+    warrior:{coat:'#b93e32',shade:'#672e35',height:38},
+    mystic:{coat:'#68539a',shade:'#3f345f',height:40},
+    archer:{coat:'#247789',shade:'#224959',height:40},
+    warden:{coat:'#fff0ce',shade:'#639b87',height:34},
+    sorin:{coat:'#619ab4',shade:'#284f69',height:36},
+    dam:{coat:'#d0a364',shade:'#755238',height:36},
+    jin:{coat:'#92a3aa',shade:'#465863',height:36},
+    tideMedic:{coat:'#dbf4e8',shade:'#4da59f',height:37},
+    waveGuard:{coat:'#277188',shade:'#1c445d',height:37},
+    stoneGuard:{coat:'#cf9243',shade:'#825531',height:41},
+    earthWarden:{coat:'#8e9270',shade:'#4e5a45',height:37},
+    ironDuelist:{coat:'#a5bac4',shade:'#4f6176',height:38},
+    moonBlade:{coat:'#7563a4',shade:'#443854',height:38}
+  };
+  function fighter(ctx,x,y,id,job,weapon,pose,time=0){
+    ctx.save();ctx.translate(x,y);
+    ctx.fillStyle='#516c5bbb';ctx.beginPath();ctx.ellipse(0,1,11,2,0,0,Math.PI*2);ctx.fill();
+    const yeon=id==='yeon', outfit=outfits[job] ?? outfits[id];
+    const coat=outfit?.coat ?? (yeon?'#587653':'#a94936'), shade=outfit?.shade ?? (yeon?'#365447':'#633d34');
+    const stride=pose?.stride ?? 0, reach=pose?.reach ?? 0;
+    ctx.translate(0,-Math.abs(stride)*.6-(pose?.jump ?? 0)+(pose?.brace ?? 0)*2);
+    rect(ctx,-6-stride,-7,4,8,'#263c36');rect(ctx,2+stride,-7,4,8,'#263c36');
+    ctx.rotate(reach*.12+(pose?.lean ?? 0));
+    if(job==='archer'){
+      for(const dx of [-3,0,3]){
+        line(ctx,-5+dx,-14,-11+dx,-31,'#ddbd86');
+        rect(ctx,-12+dx,-32,2,4,'#c1eee6');
+      }
+      poly(ctx,[[-12,-24],[-5,-26],[0,-10],[-6,-7]],'#6c4737');
+      line(ctx,-12,-23,-5,-25,'#e4b769',2);
+    }
+    poly(ctx,[[-5,-22],[3,-22],[8,-6],[2,-4],[-1,-10],[-5,-5],[-9,-6]],shade);
+    poly(ctx,[[-4,-22],[2,-22],[5,-15],[3,-11],[-7,-7]],coat);
+    line(ctx,-3,-21,2,-15,'#e6d6a6',2);rect(ctx,-5,-14,10,2,'#cfaf78');
+    switch(job){
+      case 'warrior':
+        poly(ctx,[[-6,-23],[4,-23],[8,-17],[4,-11],[-6,-12]],'#763d38');
+        for(const row of [-20,-17,-14])rect(ctx,-4,row,8,1,'#e5ad64');
+        poly(ctx,[[-11,-19],[-8,-24],[-4,-24],[-2,-20],[-5,-17]],'#efb85d');
+        poly(ctx,[[3,-23],[7,-23],[10,-19],[5,-18]],'#cd8b4f');
+        rect(ctx,-5,-10,10,3,coat);
+        break;
+      case 'mystic':
+        poly(ctx,[[-5,-19],[3,-18],[11,-3],[2,-2],[-2,-5],[-12,-3]],shade);
+        poly(ctx,[[-3,-22],[1,-22],[5,-14],[8,-4],[-5,-5]],coat);
+        line(ctx,-3,-21,2,-16,'#ffc36a',2);
+        line(ctx,2,-16,-3,-5,'#ffc36a',2);
+        break;
+      case 'archer':
+        line(ctx,-6,-22,3,-12,'#deb975',2);
+        rect(ctx,-6,-13,11,2,'#403a31');
+        break;
+      case 'tideMedic':
+        // Long white sleeves and the twin streamers of a river physician.
+        poly(ctx,[[-7,-24],[3,-23],[4,-13],[10,-3],[2,-4],[-2,-2],[-13,-3],[-8,-14]],coat);
+        line(ctx,-4,-21,2,-16,'#359693',2);line(ctx,2,-16,-5,-4,'#359693',2);
+        poly(ctx,[[-8,-23],[-5,-20],[-12,-8],[-16,-6],[-12,-15]],'#81d9cb');
+        break;
+      case 'waveGuard':
+        poly(ctx,[[-13,-24],[-6,-28],[3,-25],[6,-20],[-3,-18],[-11,-15]],'#255476');
+        for(let row=0;row<3;row++)line(ctx,-10+row,-22+row*3,-3+row,-20+row*3,'#7fcddd',2);
+        poly(ctx,[[-7,-15],[-3,-14],[-6,-4],[-14,-7]],shade);
+        break;
+      case 'stoneGuard':
+        for(const side of [-1,1]){
+          ctx.save();ctx.scale(side,1);
+          poly(ctx,[[4,-26],[12,-26],[15,-20],[13,-15],[5,-17]],'#724634');
+          rect(ctx,5,-25,7,3,'#e9ae5c');rect(ctx,8,-19,6,2,'#aa7041');
+          poly(ctx,[[4,-13],[9,-14],[12,-4],[5,-3]],coat);
+          ctx.restore();
+        }
+        break;
+      case 'earthWarden':
+        // Unfurl a rectangular talisman banner above the travel cloak.
+        line(ctx,-9,-5,-13,-37,'#5a442d',2);
+        poly(ctx,[[-13,-36],[-4,-36],[-4,-25],[-7,-27],[-10,-24]],'#ece1a1');
+        line(ctx,-11,-33,-7,-29,'#506749',2);
+        poly(ctx,[[-7,-23],[2,-23],[4,-13],[-9,-4],[-13,-7]],'#617955');
+        line(ctx,-8,-15,-10,-7,'#c9bb71',2);
+        break;
+      case 'ironDuelist':
+        poly(ctx,[[-11,-23],[-7,-27],[3,-25],[7,-19],[3,-12],[-6,-12]],'#415367');
+        for(const row of [-22,-18,-14])line(ctx,-8,row,3,row+2,'#c1d5dc',2);
+        rect(ctx,-7,-11,12,3,'#b75e42');rect(ctx,-9,-10,4,7,'#8198a2');
+        break;
+      case 'moonBlade':
+        poly(ctx,[[-6,-24],[2,-22],[-1,-14],[-11,-4],[-16,-3],[-12,-12]],'#392f52');
+        poly(ctx,[[-8,-22],[-2,-21],[-6,-13],[-15,-7],[-11,-17]],coat);
+        line(ctx,-13,-8,-7,-13,'#cba6e5',2);
+        rect(ctx,-5,-14,10,2,'#d6b7f2');
+        break;
+      case 'warden':
+        poly(ctx,[[-6,-21],[4,-21],[9,-5],[3,-3],[-9,-5]],coat);
+        line(ctx,2,-21,-4,-6,shade,3);
+        line(ctx,-5,-21,3,-11,'#a97a46',1);
+        rect(ctx,0,-13,8,7,'#976136');rect(ctx,0,-13,8,2,'#d9a764');
+        rect(ctx,3,-11,2,2,'#f8dd9c');
+        break;
+    }
+    rect(ctx,-3,-30,7,8,'#dfb189');rect(ctx,3,-26,2,2,'#d2a27a');
+    rect(ctx,-4,-32,9,4,'#263d37');rect(ctx,-5,-30,3,9,'#273c36');
+    if(job==='warrior'){
+      poly(ctx,[[-6,-28],[-5,-33],[1,-35],[6,-32],[7,-29]],'#613e42');
+      rect(ctx,-6,-30,13,2,'#edb255');
+      poly(ctx,[[-2,-34],[-5,-38],[-10,-38],[-7,-35],[-8,-32]],coat);
+    }else if(job==='mystic'){
+      rect(ctx,-3,-38,5,6,'#322f41');rect(ctx,-4,-35,8,2,'#ffc36a');
+      poly(ctx,[[0,-34],[2,-40],[4,-37],[3,-34]],'#ffa958');
+      poly(ctx,[[-5,-31],[-6,-23],[-10,-19],[-7,-30]],coat);
+    }else if(job==='archer'){
+      poly(ctx,[[-10,-29],[-5,-35],[2,-34],[8,-30],[4,-28]],shade);
+      poly(ctx,[[-4,-32],[-13,-40],[-11,-33],[-7,-31]],'#c1eee6');
+      line(ctx,-8,-29,8,-30,coat,2);
+    }else if(job==='warden'){
+      poly(ctx,[[-6,-28],[-6,-32],[-2,-34],[4,-33],[6,-30],[2,-29],[-3,-30]],coat);
+      rect(ctx,-6,-30,3,10,shade);rect(ctx,-7,-22,3,4,coat);
+    }else if(job==='tideMedic'){
+      poly(ctx,[[-7,-28],[-5,-36],[2,-37],[6,-32],[3,-30],[-4,-31],[-5,-21],[-9,-18]],coat);
+      rect(ctx,-6,-33,11,2,'#54b5a7');
+    }else if(job==='earthWarden'){
+      poly(ctx,[[-10,-29],[-5,-35],[2,-36],[9,-30],[5,-28]],'#918859');
+      rect(ctx,-9,-30,17,2,'#dcc784');
+    }else if(job==='waveGuard'){
+      poly(ctx,[[-7,-27],[-7,-33],[-2,-36],[4,-34],[6,-29]],shade);
+      poly(ctx,[[-5,-30],[-12,-38],[-10,-30],[-6,-26]],'#7fd6df');
+      line(ctx,-2,-34,5,-31,'#b3e7e3',2);
+    }else if(job==='stoneGuard'){
+      poly(ctx,[[-8,-28],[-7,-36],[0,-38],[7,-34],[8,-28]],'#785133');
+      for(const dx of [-7,5])poly(ctx,[[dx,-33],[dx-2,-41],[dx+2,-40],[dx+4,-34]],'#f9cc81');
+      rect(ctx,-8,-31,16,3,'#c68b45');
+    }else if(job==='ironDuelist'){
+      poly(ctx,[[-6,-28],[-5,-35],[0,-38],[5,-34],[7,-29]],'#627b90');
+      rect(ctx,-6,-32,12,2,'#dfeced');rect(ctx,-8,-30,4,6,'#455668');
+    }else if(job==='moonBlade'){
+      poly(ctx,[[-10,-29],[-4,-36],[2,-38],[8,-32],[10,-30]],shade);
+      line(ctx,-9,-29,9,-30,'#dec7ff',2);
+      poly(ctx,[[-5,-24],[-8,-17],[-13,-12],[-10,-22]],coat);
+    }else if(id==='sorin'){
+      poly(ctx,[[-8,-29],[-5,-35],[1,-36],[6,-31],[5,-29]],'#568ba2');
+      line(ctx,-7,-30,5,-31,'#d1eded',2);line(ctx,-6,-29,-10,-21,'#79b5cb',2);
+    }else if(id==='dam'){
+      poly(ctx,[[-7,-28],[-7,-32],[-3,-36],[3,-35],[7,-30],[6,-28]],'#8d704d');
+      rect(ctx,-7,-30,14,2,'#d7b579');
+    }else if(yeon){
+      poly(ctx,[[-10,-29],[-2,-36],[2,-35],[10,-29],[8,-28],[-8,-28]],'#ad905f');
+    }else{
+      rect(ctx,-2,-35,4,4,'#233b32');rect(ctx,-4,-30,8,2,'#b7513d');
+    }
+    const rare=weapon.grade==='희귀' || weapon.grade==='영웅', bow=weapon.kind==='bow';
+    ctx.save();
+    if(rare){
+      const glow={bow:'#8ffad4',spear:'#ffd08b',sword:'#d3e7ff',shield:'#90ecff',armor:'#ffe28c'};
+      ctx.shadowColor=weapon.grade==='영웅'?'#ffa9fc':glow[weapon.kind];
+      ctx.shadowBlur=2.5+Math.sin(time)*.9;
+    }
+    if(bow){
+      const pull=pose?.pull ?? 0, hand=8-11*pull;
+      const limb=rare?'#19806d':'#634c36', string=rare?'#c9ffed':'#e9d8ae';
+      line(ctx,9,-25,13,-18,limb,2);line(ctx,13,-18,11,-11,limb,2);line(ctx,11,-11,7,-5,limb,2);
+      line(ctx,9,-25,hand,-16,string);line(ctx,hand,-16,7,-5,string);
+      if(rare){
+        // Jade leaf tips and a gold grip read even when the glow is still.
+        poly(ctx,[[9,-24],[5,-28],[5,-31],[10,-29],[11,-25]],'#64dfac');
+        poly(ctx,[[8,-7],[9,-3],[5,0],[5,-4]],'#64dfac');
+        rect(ctx,11,-19,3,4,'#efd18b');
+      }
+      ctx.restore();
+      if(pull>0){
+        line(ctx,hand,-16,hand+16,-16,'#e9d8ae',2);
+        line(ctx,-3,-20,hand,-16,shade,3);rect(ctx,hand-1,-17,3,3,'#edbd8e');
+      }
+    }else if(weapon.kind==='spear'){
+      ctx.translate(6+4*reach,-17);ctx.rotate(reach*.7);ctx.translate(-6,17);
+      line(ctx,-8,-4,19,-32,rare?'#934a30':'#70543d',2);
+      poly(ctx,[[16,-31],[24,-37],[20,-28],[17,-26]],rare?'#ffe39c':'#e6e5c7');
+      poly(ctx,[[16,-29],[11,-29],[9,-23],[15,-26]],rare?'#fb893e':'#c04d31');
+      if(rare){
+        poly(ctx,[[16,-28],[15,-35],[18,-33],[20,-36],[19,-30]],'#ffc05b');
+        rect(ctx,13,-28,3,3,'#ffe39c');
+      }
+      ctx.restore();
+    }else{
+      if(weapon.kind==='shield'){
+        ctx.translate(3*reach+(pose?.extend ?? 0),-(pose?.raise ?? 0));
+        poly(ctx,[[5,-23],[13,-25],[20,-22],[18,-12],[12,-7],[6,-12]],rare?'#357f97':'#3f6477');
+        poly(ctx,[[8,-21],[13,-23],[17,-21],[15,-13],[12,-10],[9,-14]],rare?'#90ecff':'#83b8c3');
+        line(ctx,12,-20,12,-12,'#e4f3dc',1);
+      }else if(weapon.kind==='armor'){
+        poly(ctx,[[-8,-22],[5,-22],[8,-18],[4,-12],[5,-7],[-6,-8],[-6,-16],[-10,-18]],rare?'#b17c38':'#846444');
+        for(const row of [-19,-16,-12])rect(ctx,-5,row,10,2,rare?'#f6d78c':'#c09a64');
+      }else if(weapon.kind==='sword'){
+        ctx.translate(7+3*reach+(pose?.extend ?? 0),-15-(pose?.raise ?? 0));ctx.rotate(pose?.bladeAngle ?? reach*.85);
+        line(ctx,-2,4,2,-2,'#5e4a39',2);
+        poly(ctx,[[0,-3],[13,-21],[14,-15],[4,-1]],rare?'#d0f3ff':'#b1bfc6');
+        line(ctx,-2,-4,5,0,rare?'#ffdf83':'#a8895e',2);
+      }
+      ctx.restore();
+    }
+    const fist=7+(pose?.counter?14*reach:0)+(pose?.extend ?? 0);
+    const handY=-15-(pose?.raise ?? 0);
+    if(job==='mystic'){
+      poly(ctx,[[0,-21],[fist,-2+handY],[fist+1,handY+5],[1,-14]],coat);
+      line(ctx,fist,handY-1,fist+1,handY+4,'#ffc36a',2);
+    }else if(job==='tideMedic'){
+      poly(ctx,[[-3,-21],[fist+1,handY-3],[fist-1,handY+4],[fist-6,handY+7],[-4,-16]],coat);
+      line(ctx,fist-5,handY+5,fist,handY+1,'#54b5a7',2);
+    }else{
+      line(ctx,1,-20,fist,handY,coat,3);
+    }
+    rect(ctx,fist-1,handY-2,3,3,'#edbd8e');
+    if(pose?.brace>0){
+      ctx.save();ctx.globalAlpha=pose.brace;ctx.strokeStyle='#e6ecbb';ctx.lineWidth=2;
+      ctx.beginPath();ctx.arc(0,-16,15,-1.05,1.05);ctx.stroke();ctx.restore();
+    }
+    if(pose?.counter && reach>.1)rect(ctx,fist+1,-18,5,5,'#f6d77d');
+    ctx.restore();
+  }
+  function beast(x,y,t,pose){
+    ctx.save();ctx.translate(x,y);
+    ctx.fillStyle='#526456aa';ctx.beginPath();ctx.ellipse(0,2,[13,19,16,20,25][stage],3,0,0,Math.PI*2);ctx.fill();
+    ctx.translate(0,-(pose?.lift ?? 0));ctx.rotate(-(pose?.reach ?? 0)*.18);
+    if(stage===1){
+      const rock=(x,y,s)=>{poly(ctx,[[x-s,y-3],[x-s+3,y-s],[x+3,y-s-2],[x+s,y-3],[x+s-2,y+3],[x-3,y+5]],'#635f50');poly(ctx,[[x-s+2,y-4],[x-s+4,y-s+1],[x+2,y-s],[x+4,y-5],[x-3,y]],'#9e9879');};
+      rock(-8,-3,5);rock(8,-2,6);rock(0,-15,14);rock(-13-8*(pose?.reach ?? 0),-13,8);rock(14,-14,8);rock(-2,-29,8);rect(ctx,-8,-33,3,2,'#ffe29b');rect(ctx,-3,-33,2,2,'#ffe29b');
+    }else if(stage===2){
+      for(const x of [-7,6])line(ctx,x,-14,x-2,0,'#514933',3);
+      poly(ctx,[[-16,-23],[-10,-29],[-5,-19],[9,-20],[15,-16],[10,-10],[-7,-11],[-11,-20]],'#777d48');
+      poly(ctx,[[-20,-23],[-17,-28],[-10,-29],[-8,-24],[-16,-21]],'#aa9964');
+      for(const x of [-15,-9]){
+        line(ctx,x,-27,x-3,-37,'#674f32',2);line(ctx,x-2,-33,x-7,-35,'#674f32',2);
+        poly(ctx,[[x-4,-34],[x-8,-41],[x-3,-39]],'#54834b');
+      }
+      rect(ctx,-16,-26,2,2,'#ffdb83');
+    }else if(stage===3){
+      const sway=2*Math.sin(t);
+      ctx.lineJoin='round';
+      for(const [color,thick] of [['#305b63',10],['#6ca5a2',6]]){
+        ctx.beginPath();ctx.moveTo(23,-12+sway);ctx.bezierCurveTo(16,0,6,-1,0,-6);
+        ctx.bezierCurveTo(-14,-15,4,-24,-10,-30);ctx.strokeStyle=color;ctx.lineWidth=thick;ctx.stroke();
+      }
+      poly(ctx,[[-19,-29],[-13,-33],[-4,-33],[0,-38],[-1,-26],[-16,-25]],'#498c92');
+      rect(ctx,-15,-30,3,2,'#ffdd8a');
+    }else if(stage===4){
+      for(const x of [-12,12]){rect(ctx,x,-14,6,15,'#733f34');rect(ctx,x-2,-3,8,4,'#553c35');}
+      poly(ctx,[[-19,-23],[-12,-30],[7,-29],[21,-23],[18,-12],[5,-10],[-14,-13]],'#b85b38');
+      for(const x of [-6,1,8])poly(ctx,[[x,-27],[x+4,-27],[x+1,-19]],'#533a34');
+      poly(ctx,[[-27,-22],[-21,-32],[-21,-38],[-15,-34],[-9,-39],[-9,-32],[-5,-29],[-12,-17],[-23,-17]],'#e18a47');
+      poly(ctx,[[-26,-20],[-21,-20],[-23,-14]],'#ffe6b1');
+      rect(ctx,-22,-26,4,2,'#fff095');
+      line(ctx,17,-20,26,-27,'#9b4d34',4);
+      poly(ctx,[[23,-25],[24,-33],[27,-31],[31,-40+Math.sin(t)*2],[30,-29],[27,-24]],'#ffc057');
+    }else{
+      poly(ctx,[[-10,-15],[-5,-21],[8,-20],[13,-15],[11,-6],[6,-5],[-3,-7],[-9,-6]],'#58483f');
+      poly(ctx,[[-7,-17],[-1,-22],[9,-21],[11,-17],[3,-15]],'#947556');
+      rect(ctx,-7,-8,3,9,'#463e37');rect(ctx,6,-7,3,8,'#463e37');
+      poly(ctx,[[-15,-19],[-16,-27],[-10,-23],[-5,-25],[-4,-16],[-11,-12],[-19,-14]],'#715947');
+      rect(ctx,-15,-20,2,2,'#f6d09c');line(ctx,10,-15,16,-23+Math.sin(t)*2,'#614e40',3);
+    }
+    if(vines){for(let i=0;i<3;i++){line(ctx,-14+i*4,-4-i*4,12-i*2,-8-i*4,'#426435',2);rect(ctx,6-i*6,-12-i*4,4,3,'#a7be64');}}
+    ctx.restore();
+  }
+  function progress(time,start,end){
+    return Math.max(0,Math.min(1,(time-start)/(end-start)));
+  }
+  function ease(p){return p*p*(3-2*p);}
+  function memberX(id){
+    if(Object.keys(partyHp).length===1)return width*.38;
+    if('sorin' in partyHp){
+      const positions={hero:.46,yeon:.21,sorin:.12,dam:.35,jin:.52};
+      return width*(positions[id] ?? .46);
+    }
+    const heroX=width*.38;
+    return id==='yeon'?Math.max(16,heroX-Math.max(29,width*.1)):heroX;
+  }
+  function memberDepth(id){
+    if(!('sorin' in partyHp))return id==='yeon'?0:2;
+    return id==='sorin' || id==='dam' || id==='jin'?-12:8;
+  }
+  function interceptionX(protectedActor,foeX){
+    const home=memberX(protectedActor);
+    return home+Math.min(34,(foeX-home)*.35);
+  }
+  function selectionRing(x,y){
+    ctx.save();
+    ctx.beginPath();ctx.ellipse(x,y+1,14,4,0,0,Math.PI*2);
+    ctx.strokeStyle='#493921';ctx.lineWidth=3.5;ctx.stroke();
+    ctx.strokeStyle='#ffdb73';ctx.lineWidth=1.8;ctx.stroke();
+    poly(ctx,[[x,y+5],[x+4,y+10],[x-4,y+10]],'#493921');
+    poly(ctx,[[x,y+6],[x+2,y+9],[x-2,y+9]],'#ffdb73');
+    ctx.restore();
+  }
+  function targetMarker(headX,headY,offset=0){
+    const x=headX+offset, y=headY-5;
+    ctx.save();
+    const half=window.gameLocale.isEnglish?17:12;
+    rect(ctx,x-half,y-14,half*2,12,'#7d3028');
+    poly(ctx,[[x-4,y-2],[x+4,y-2],[headX,y+2]],'#7d3028');
+    ctx.font='bold 9px system-ui';ctx.textAlign='center';
+    ctx.fillStyle='#fff2cb';ctx.fillText(window.gameLocale.t('표적'),x,y-5);
+    ctx.restore();
+  }
+  const popupFont='bold 15px system-ui';
+  function drawCombatPopup(x,headY,popup,now){
+    const age=now-popup.start;
+    const rise=reduced.matches?0:Math.round(5*ease(progress(age,0,450)));
+    const y=headY-4-rise;
+    ctx.save();
+    ctx.font=popupFont;ctx.textAlign='center';ctx.lineJoin='round';
+    ctx.lineWidth=3;ctx.strokeStyle='#48231f';
+    for(const part of popup.parts){
+      const center=x-popup.halfWidth+part.center;
+      ctx.fillStyle=part.color;
+      ctx.strokeText(part.text,center,y);ctx.fillText(part.text,center,y);
+    }
+    ctx.restore();
+  }
+  function interceptPose(time,home,contact,recoil,fallen){
+    const leap=progress(time,.15,.88);
+    const back=fallen?0:progress(time,1.58,2.45);
+    return {
+      x:home+(contact-home)*ease(leap)*(1-ease(back))-recoil,
+      jump:12*Math.sin(Math.PI*leap)+4*Math.sin(Math.PI*back),
+      stride:3*Math.sin(Math.PI*leap),
+      brace:ease(progress(time,.55,.88))*(1-ease(progress(time,1.38,1.64)))
+    };
+  }
+  // Time 1 is contact. The attacker recovers and returns before the next action.
+  function attackPose(time,origin,foeX,kind){
+    const ready=ease(progress(time,0,.42)), release=ease(progress(time,.47,1));
+    const settle=1-ease(progress(time,1.35,2.15));
+    switch(kind){
+      case 'spring': {
+        const rise=ready*settle;
+        return {x:origin,jump:3*rise,raise:11*rise-6*release*settle,extend:7*release*settle,lean:-.09*rise};
+      }
+      case 'waterWall':
+        return {x:origin+5*release*settle,stride:3*ready*settle,brace:ready*settle,
+          raise:4*release*settle,extend:4*release*settle,lean:.17*release*settle};
+      case 'stoneWall': {
+        const stamp=ease(progress(time,.67,.98));
+        return {x:origin,jump:6*ready*(1-stamp),brace:2*stamp*settle,stride:4*stamp*settle,
+          raise:8*ready*(1-stamp)-3*stamp*settle,lean:-.12*stamp*settle};
+      }
+      case 'earthRing':
+        return {x:origin-4*ready*settle,jump:-3*ready*settle,lean:.28*release*settle,
+          raise:-8*release*settle,extend:6*release*settle};
+      case 'silverArc': {
+        const thrust=ease(progress(time,.66,.98)), withdraw=ease(progress(time,1.18,1.65));
+        const forward=thrust*(1-ease(progress(time,1.6,2.3)));
+        return {x:origin+Math.max(0,foeX-origin-27)*forward-4*ready*(1-thrust),depthBlend:forward,
+          stride:4*forward,extend:9*thrust*(1-withdraw),raise:4*withdraw*settle,
+          bladeAngle:(.86*thrust-1.8*withdraw)*settle,lean:.18*forward};
+      }
+      case 'moonCut': {
+        const leap=progress(time,.18,1), back=ease(progress(time,1.28,2.25));
+        const forward=ease(leap)*(1-back);
+        return {x:origin+Math.max(0,foeX-origin-22)*forward,depthBlend:forward,
+          jump:20*Math.sin(Math.PI*leap),stride:3*forward,lean:-.28*Math.sin(Math.PI*leap),
+          raise:8*Math.sin(Math.PI*leap),bladeAngle:(-1.4*ready+3.25*release)*settle};
+      }
+    }
+    if(kind==='healingFlow' || kind==='gatherQi'){
+      const cast=ease(progress(time,0,.62))*(1-ease(progress(time,1.12,1.8)));
+      return kind==='healingFlow'
+        ?{x:origin,reach:.55*cast,raise:6*cast,extend:5*cast}
+        :{x:origin,jump:3*cast,raise:11*cast,extend:-5*cast};
+    }
+    const rush=kind==='flameRush', piercing=kind==='pierce';
+    const advance=rush?ease(progress(time,.36,.97)):ease(progress(time,0,.73));
+    const retreat=ease(progress(time,1.22,2.45));
+    const reach=ease(progress(time,.72,1))*(1-ease(progress(time,1.08,1.5)));
+    const distance=foeX-origin;
+    const enemy=kind==='enemy', bow=kind==='bow' || piercing;
+    const standOff=enemy?(stage?32:23):kind==='counter'?37:42;
+    const travel=bow?Math.min(18,distance*.15):Math.max(0,distance-standOff);
+    const shift=travel*advance*(1-retreat)+(bow?0:5)*reach;
+    const drawStrength=bow?ease(progress(time,.12,.70))*(1-progress(time,.70,.73)):0;
+    const windup=rush?5*Math.sin(Math.PI*progress(time,0,.48)):0;
+    const stride=3*(Math.sin(advance*Math.PI*2)-Math.sin(retreat*Math.PI*2));
+    return {
+      x:enemy?foeX-shift:origin+shift-windup, reach:rush?reach*1.35:reach, stride, counter:kind==='counter',
+      jump:rush?5*Math.sin(advance*Math.PI):0,
+      lift:(stage?4:10)*Math.sin(advance*Math.PI)+Math.abs(stride),
+      pull:drawStrength*(piercing?1.55:1)
+    };
+  }
+  function piercingArrow(ctx,time,x,target,y){
+    if(time<.7){
+      const charge=progress(time,.08,.7);
+      for(const side of [-1,1]){
+        line(ctx,x+15,y+side*(11-7*charge),x+6,y+side*2,'#86cdff',2);
+      }
+      return;
+    }
+    if(time>1.5)return;
+    const start=x+12;
+    const tip=start+(target-start)*progress(time,.7,1)+Math.min(55,ctx.canvas.width-target-2)*ease(progress(time,1,1.35));
+    const tail=Math.max(start-8,tip-48);
+    ctx.globalAlpha=1-progress(time,1.26,1.5);
+    poly(ctx,[[tail,y],[tip-9,y-4],[tip+2,y],[tip-9,y+4]],'#3782bd');
+    line(ctx,tail+2,y,tip-2,y,'#dcfaff',2);
+    for(const side of [-1,1])line(ctx,tip-10,y+side*5,tip+2,y,'#9deaff',2);
+    if(time>=1){
+      const spread=progress(time,1,1.4);
+      for(const side of [-1,1])line(ctx,target+3,y+side*3,target+12+spread*8,y+side*(5+spread*9),'#e5fbff',2);
+    }
+  }
+  function healingFlow(ctx,time,x,target,y){
+    const flight=progress(time,.18,1);
+    if(time<=1.14){
+      // Trailing leaves follow the same arc, ending at the actual recipient.
+      for(let i=4;i>=0;i--){
+        const p=Math.max(0,flight-i*.066);
+        const leafX=x+11+(target-x-11)*p;
+        const leafY=y-6+6*p-13*Math.sin(p*Math.PI);
+        poly(ctx,[[leafX-4,leafY+2],[leafX-1,leafY-2],[leafX+4,leafY-3],[leafX+1,leafY+1]],i?'#68cf89':'#daffad');
+      }
+    }
+    if(time<1 || time>1.9)return;
+    const bloom=progress(time,1,1.9);
+    ctx.globalAlpha=1-bloom;
+    ctx.strokeStyle='#9dffa8';ctx.lineWidth=2;
+    ctx.beginPath();ctx.ellipse(target,y,9+8*bloom,13+7*bloom,0,0,Math.PI*2);ctx.stroke();
+    for(const side of [-1,1]){
+      const px=target+side*12, py=y-10*bloom;
+      rect(ctx,px-3,py,7,2,'#c9ffab');rect(ctx,px,py-3,2,7,'#c9ffab');
+    }
+  }
+  function healingStream(ctx,time,x,foot,target,targetFoot){
+    const flight=ease(progress(time,.35,1));
+    ctx.globalAlpha=1-progress(time,1.25,1.8);
+    // Offset the origin even on self-heal so the stream loops back to its recipient.
+    for(let i=8;i>=0;i--){
+      const p=Math.max(0,flight-i*.045);
+      const px=(x+8)*(1-p)+target*p, py=(foot-21)*(1-p)+(targetFoot-16)*p-19*Math.sin(Math.PI*p);
+      rect(ctx,px-2,py-2,i===0?5:3,3,i%2?'#6ccdc5':'#defff7');
+    }
+    if(time>=1){
+      const bloom=progress(time,1,1.65);
+      for(const side of [-1,1]){
+        const px=target+side*(7+5*bloom), py=targetFoot-12-8*bloom;
+        rect(ctx,px-3,py,7,2,'#a8ffd6');rect(ctx,px,py-3,2,7,'#a8ffd6');
+      }
+    }
+  }
+  function waveBarrier(ctx,time,x,foot){
+    const swell=ease(progress(time,.25,1)), r=6+17*swell;
+    ctx.globalAlpha=swell*(1-progress(time,1.4,2));
+    for(let i=0;i<3;i++){
+      ctx.strokeStyle=['#187590','#57d5ec','#dbffff'][i];ctx.lineWidth=4-i;
+      ctx.beginPath();ctx.ellipse(x+4,foot-15,r-i*2,r+1-i*2,0,-1.75,1.42);ctx.stroke();
+    }
+    for(let i=0;i<4;i++)rect(ctx,x+12+i*3,foot-30-6*Math.sin(i+time*3),2,3,'#b9f6fc');
+  }
+  function stoneRampart(ctx,time,x,foot){
+    ctx.globalAlpha=1-progress(time,1.45,2);
+    for(let i=0;i<3;i++){
+      const rise=ease(progress(time,.58+i*.09,1+i*.06)), bx=x+8+i*6, h=(26-i*5)*rise;
+      if(!rise)continue;
+      poly(ctx,[[bx-4,foot],[bx-4,foot-h+3],[bx,foot-h-2],[bx+4,foot-h],[bx+4,foot]],'#895938');
+      line(ctx,bx-3,foot-h+3,bx,foot-h,'#f9c57a',3);
+      line(ctx,bx+1,foot-h+4,bx-1,foot-h+9,'#654736');
+    }
+    const dust=progress(time,.94,1.7);
+    if(dust)for(let i=0;i<6;i++)rect(ctx,x-8+i*5+(i-2)*dust,foot-2-8*Math.sin(Math.PI*dust),3,2,'#ddbd8b');
+  }
+  function wardSeal(ctx,time,x,foot,target,targetFoot){
+    const trace=ease(progress(time,.25,1)), end=x+(target-x)*trace;
+    ctx.globalAlpha=1-progress(time,1.36,1.95);
+    line(ctx,x,foot-2,end,foot+(targetFoot-foot)*trace-2,'#b8cd75',2);
+    for(const [cx,cy] of [[x,foot],[end,foot+(targetFoot-foot)*trace]]){
+      const r=13*trace;
+      ctx.strokeStyle='#f6e39d';ctx.lineWidth=1.5;
+      ctx.beginPath();ctx.moveTo(cx-r,cy);ctx.lineTo(cx,cy-r*.45);ctx.lineTo(cx+r,cy);ctx.lineTo(cx,cy+r*.45);ctx.closePath();ctx.stroke();
+      if(time>=.8)rect(ctx,cx-2,cy-6,4,6,'#d8e89b');
+    }
+  }
+  function steelThrust(ctx,time,x,y,target){
+    const thrust=ease(progress(time,.66,1)), fade=1-progress(time,1.02,1.34);
+    if(thrust && fade){
+      ctx.globalAlpha=fade;
+      const tip=x+9+(target-x-9)*thrust;
+      poly(ctx,[[x+5,y+2],[tip-5,y-4],[tip+5,y-1],[tip-5,y+2]],'#b0d9eb');
+      line(ctx,x+8,y,tip+3,y-2,'#ffffff',2);
+    }
+    if(time>=1.12){
+      ctx.globalAlpha=Math.sin(Math.PI*progress(time,1.12,1.94));
+      line(ctx,x+5,y-9,x+17,y+4,'#def4ff',3);line(ctx,x+17,y-9,x+5,y+4,'#85c8e8',3);
+    }
+  }
+  function fallingMoon(ctx,time,x,y,target){
+    const sweep=progress(time,.58,1.08), fade=1-progress(time,1.12,1.68);
+    if(!sweep || !fade)return;
+    ctx.globalAlpha=fade;
+    const cx=x+(target-x)*sweep, start=-2.8, end=start+3.6*sweep;
+    ctx.beginPath();ctx.arc(cx,y-4,21,start,end);ctx.quadraticCurveTo(cx+4,y+1,cx+21*Math.cos(start),y-4+21*Math.sin(start));
+    ctx.fillStyle='#bd9efb';ctx.fill();
+    ctx.strokeStyle='#f3e6ff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(cx,y-4,21,start,end);ctx.stroke();
+  }
+  function gatherQi(ctx,time,x,y){
+    if(time>1.85)return;
+    const gather=ease(progress(time,0,1)), release=progress(time,1,1.85);
+    ctx.globalAlpha=1-release;
+    for(let i=0;i<8;i++){
+      const angle=i*Math.PI/4+gather*2+release, radius=24-20*gather+7*release;
+      const px=x+Math.cos(angle)*radius,py=y-2+Math.sin(angle)*radius*.7;
+      line(ctx,px,py,px+Math.sin(angle)*4,py-Math.cos(angle)*4,i%2?'#90d389':'#ffc05e',2);
+    }
+    if(time>=1)rect(ctx,x-2,y-5,5,5,'#ffe6a3');
+  }
+  function flameRush(ctx,time,x,target,y){
+    if(time<.35 || time>1.7)return;
+    const flare=progress(time,.35,.9), fade=progress(time,1.08,1.7);
+    ctx.globalAlpha=1-fade;
+    for(let i=0;i<3;i++){
+      const baseY=y+i*3-3;
+      poly(ctx,[[x+8,baseY-3],[x-(12+i*5)*flare,baseY-6+i],[x-3,baseY+2],[x+17,baseY]],i===1?'#ffcc67':'#eb6232');
+    }
+    if(time>=1){
+      for(let i=0;i<6;i++){
+        const a=i*.63-1.75,dx=Math.cos(a),dy=Math.sin(a);
+        line(ctx,target+dx*5,y+dy*5,target+dx*(13+12*fade),y+dy*(13+12*fade),'#ffbb55',3);
+      }
+    }
+  }
+  function drawEffect(ctx,kind,time,x,foot,y,target,allyX,allyFoot){
+    ctx.save();
+    switch(kind){
+      case 'spring': healingStream(ctx,time,x,foot,allyX,allyFoot);break;
+      case 'waterWall': waveBarrier(ctx,time,x,foot);break;
+      case 'stoneWall': stoneRampart(ctx,time,x,foot);break;
+      case 'earthRing': wardSeal(ctx,time,x,foot,allyX,allyFoot);break;
+      case 'silverArc': steelThrust(ctx,time,x,y,target);break;
+      case 'moonCut': fallingMoon(ctx,time,x,y,target);break;
+      case 'pierce': piercingArrow(ctx,time,x,target,y);break;
+      case 'healingFlow': healingFlow(ctx,time,x,allyX,y);break;
+      case 'gatherQi': gatherQi(ctx,time,x,y);break;
+      case 'flameRush': flameRush(ctx,time,x,target,y);break;
+      default: drawSkill(ctx,kind,time,x,target,y);
+    }
+    ctx.restore();
+  }
+  function drawSkill(ctx,kind,time,attackerX,targetX,y){
+    if(kind==='guard'){
+      ctx.strokeStyle='#dbd9aa';ctx.lineWidth=2;ctx.beginPath();
+      ctx.arc(attackerX,y,20,-1.3,1.3);ctx.stroke();return;
+    }
+    if(kind==='bow' && time>=.70 && time<1){
+      const flight=progress(time,.70,1), start=attackerX+12;
+      const tip=start+(targetX-start)*flight;
+      line(ctx,tip-16,y,tip,y,'#f8e7bc',2);
+      poly(ctx,[[tip-4,y-3],[tip+1,y],[tip-4,y+3]],'#ecf5b5');
+      return;
+    }
+    const burst=progress(time,1,1.6);
+    if(time<1 || burst===1)return;
+    const colors={bow:'#a6da75',spear:'#ffad5d',sword:'#d3e7ff',shield:'#9ad9e6',armor:'#ddbd80',enemy:'#ffc393',counter:'#f6d77d'};
+    ctx.save();ctx.globalAlpha=1-burst;
+    for(let i=0;i<7;i++){
+      const angle=i*2*Math.PI/7, dx=Math.cos(angle), dy=Math.sin(angle);
+      const r=3+burst*12;
+      line(ctx,targetX+dx*r,y+dy*r,targetX+dx*(r+5),y+dy*(r+5),colors[kind],2);
+    }
+    ctx.restore();
+  }
+  function draw(now){
+    ctx.drawImage(bg,0,0);
+    const t=reduced.matches?0:now/700, foeX=width*.73;
+    for(let j=0;j<9;j++)rect(ctx,(width*(j*.173)+t*(j%3+2))%width,45+(j*13)%55+Math.sin(t+j)*2,2,1,'#e6dca6');
+
+    const time=motion?(now-motion.start)/motion.impactDelay:0;
+    if(time>=2.45 || reduced.matches)motion=null;
+    const kind=motion?.kind, actor=motion?.actor;
+    const origin=memberX(actor), protectedActor=motion?.protectedActor;
+    const contact=protectedActor?interceptionX(protectedActor,foeX):origin;
+    const pose=motion && kind!=='guard'?attackPose(time,contact,foeX,kind):null;
+    const enemy=kind==='enemy';
+    const casting=['healingFlow','gatherQi','spring','waterWall','stoneWall','earthRing'].includes(kind);
+    const recoil=pose && !casting?5*Math.sin(Math.PI*progress(time,1,1.5)):0;
+    if(combatPopup && now-combatPopup.start>=760)combatPopup=null;
+    let markerHead,popupHead;
+    function drawMember(id){
+      const yeon=id==='yeon', active=id===actor;
+      const covering=active && protectedActor, fallen=partyHp[id]<=0;
+      if(fallen && !(covering && time<1.5))return;
+      const home=memberX(id);
+      const moving=covering?interceptPose(time,home,contact,recoil,fallen):active && !enemy && pose;
+      const x=moving?moving.x:home-(active && enemy?recoil:0);
+      const y=ground+memberDepth(covering?protectedActor:id)*(1-(moving?.depthBlend ?? 0))+Math.round(Math.sin(t+(yeon?0:2))*.7);
+      if(id===selectedActor && !fallen)selectionRing(Math.round(x),y);
+      fighter(ctx,Math.round(x),y,id,partyJobs[id],equipment[id],moving,t);
+      const headY=y-(outfits[partyJobs[id]]?.height ?? 36)-Math.round((moving?.jump ?? 0)+Math.abs(moving?.stride ?? 0)*.6);
+      if(id===markedTarget)markerHead=[Math.round(x),headY];
+      if(id===combatPopup?.receiver)popupHead=[Math.round(x),headY];
+    }
+    for(const id of ['sorin','dam','jin','yeon','hero']){
+      if(id in partyHp && !(protectedActor && id===actor))drawMember(id);
+    }
+    if(protectedActor)drawMember(actor);
+    const beastX=Math.round(enemy?pose.x:foeX+recoil), beastY=ground+Math.round(Math.sin(t+1)*.7);
+    beast(beastX,beastY,t,enemy?pose:null);
+    if(combatPopup?.receiver==='enemy'){
+      popupHead=[beastX-8,beastY-[27,39,42,39,41][stage]];
+    }
+    if(motion){
+      const ally=kind==='earthRing'?(motion.wardTarget ?? actor):motion.healTarget;
+      drawEffect(ctx,kind,time,pose?.x ?? origin,ground+memberDepth(actor),ground-16,
+        enemy?contact:foeX-(stage?17:14),memberX(ally),ground+memberDepth(ally));
+    }
+    if(combatPopup && !popupHead){
+      // Keep the number at the point of impact after a defeated fighter disappears.
+      const x=combatPopup.protectedActor && !reduced.matches?
+        interceptionX(combatPopup.protectedActor,foeX):memberX(combatPopup.receiver);
+      popupHead=[Math.round(x),ground+memberDepth(combatPopup.protectedActor || combatPopup.receiver)-(outfits[partyJobs[combatPopup.receiver]]?.height ?? 36)];
+    }
+    if(popupHead){
+      const margin=combatPopup.halfWidth+2;
+      popupHead[0]=Math.max(margin,Math.min(width-margin,popupHead[0]));
+    }
+    if(markerHead){
+      const half=window.gameLocale.isEnglish?17:12;
+      const gap=popupHead?combatPopup.halfWidth+half+2:0;
+      const distance=popupHead?markerHead[0]-popupHead[0]:0;
+      let offset=Math.max(0,gap-Math.abs(distance))*(distance>0?1:-1);
+      if(popupHead && (markerHead[0]+offset<half || markerHead[0]+offset>width-half)){
+        offset=(distance>0?-gap:gap)-distance;
+      }
+      targetMarker(...markerHead,offset);
+    }
+    if(popupHead)drawCombatPopup(...popupHead,combatPopup,now);
+    frame=requestAnimationFrame(draw);
+  }
+  function resize(){width=Math.max(120,Math.round(canvas.clientWidth*160/canvas.clientHeight));canvas.width=width;canvas.height=160;background();}
+  function showPopup(receiver,parts,protectedActor=null){
+    ctx.save();ctx.font=popupFont;
+    const space=ctx.measureText(' ').width;
+    let width=0;
+    for(const part of parts){
+      const partWidth=ctx.measureText(part.text).width;
+      part.center=width+partWidth/2;
+      width+=partWidth+space;
+    }
+    ctx.restore();
+    combatPopup={receiver,parts,halfWidth:(width-space)/2,protectedActor,start:performance.now()};
+  }
+  window.battleArt={
+    set(s,v,equipped,hp,target,jobs,selected){
+      partyHp={...hp};equipment=equipped;markedTarget=target;partyJobs=jobs;
+      selectedActor=selected;
+      if(stage!==s){stage=s;background();}
+      vines=v;
+    },
+    arrival(canvas,traveler,job,weapon,newcomer,newWeapon){
+      cancelAnimationFrame(arrivalFrame);
+      const c=canvas.getContext('2d'), w=canvas.width, h=canvas.height;
+      const start=performance.now();
+      function drawArrival(now){
+        const p=reduced.matches?1:progress(now-start,0,1350);
+        c.imageSmoothingEnabled=false;
+        c.drawImage(bg,0,0,bg.width,143,0,0,w,h);
+        const foot=h-13, x=w+22-(w*.40+22)*ease(p);
+        fighter(c,Math.round(w*.30),foot,traveler,job,weapon,null);
+        c.save();
+        c.translate(Math.round(x),foot);
+        c.scale(-1,1);
+        fighter(c,0,0,newcomer,null,newWeapon,{stride:2*Math.sin(p*Math.PI*8)});
+        c.restore();
+        if(p<1)arrivalFrame=requestAnimationFrame(drawArrival);
+      }
+      drawArrival(start);
+    },
+    endArrival(){cancelAnimationFrame(arrivalFrame);},
+    previewOutfit(canvas,id,job,weapon=equipment[id]){
+      const preview=canvas.getContext('2d');
+      preview.clearRect(0,0,canvas.width,canvas.height);
+      fighter(preview,18,43,id,job,weapon,null);
+    },
+    previewSkill(canvas,id,key,job,weapon,time=null,receiver=id){
+      const c=canvas.getContext('2d'), w=canvas.width, h=canvas.height, foot=h-10;
+      const kind=job.motion, playing=time!==null;
+      const ally=['spring','healingFlow','earthRing'].includes(kind);
+      const hasTarget=(ally && receiver!==id) || job.action==='attack';
+      const origin=hasTarget?Math.round(w*.22):Math.round(w*.47);
+      const target=Math.round(w*.78);
+      rect(c,0,0,w,h,'#bacfc1');
+      poly(c,[[0,h*.55],[w*.28,h*.31],[w*.56,h*.52],[w*.81,h*.35],[w,h*.48],[w,foot],[0,foot]],'#99b5a7');
+      rect(c,0,foot-3,w,h-foot+3,'#aeaa8c');
+      line(c,0,foot+3,w,foot+3,'#c9bf9f');
+      if(ally && receiver!==id){
+        fighter(c,target,foot,receiver,partyJobs[receiver],equipment[receiver],null);
+      }else if(hasTarget){
+        rect(c,target-2,foot-28,5,28,'#735942');
+        rect(c,target-9,foot-20,19,5,'#99754c');
+        rect(c,target-5,foot-29,11,17,'#c89c64');
+        for(const dy of [16,23])rect(c,target-5,foot-dy,11,2,'#765b41');
+        rect(c,target-7,foot-2,15,3,'#735942');
+      }
+      const pose=playing?attackPose(time,origin,target+13,kind):null;
+      const x=pose?.x ?? origin;
+      fighter(c,Math.round(x),foot,id,key,weapon,pose,time ?? 0);
+      if(playing)drawEffect(c,kind,time,x,foot,foot-16,target,receiver===id?x:target,foot);
+    },
+    strike(kind,actor,impactDelay,protectedActor,healTarget,wardTarget){
+      motion=reduced.matches?null:{kind,actor,impactDelay,protectedActor,healTarget,wardTarget,start:performance.now()};
+    },
+    showDamage(receiver,amount,{blocked=0,match=null,protectedActor=null}={}){
+      const damage=amount?'−'+amount:'0';
+      const parts=[];
+      const damageColor='#ffe2a3';
+      if(blocked>0)parts.push({text:window.gameLocale.t('방어'),color:damageColor});
+      if(amount>0 && match && match.factor!==1){
+        parts.push({text:match.label,color:match.factor>1?'#ff6464':'#67b5ff'});
+      }
+      if(amount>0 || blocked===0)parts.push({text:damage,color:damageColor});
+      showPopup(receiver,parts,protectedActor);
+    },
+    showHeal(receiver,amount){
+      if(amount>0)showPopup(receiver,[{text:'+'+amount,color:'#84ef9a'}]);
+    }
+  };
+  new ResizeObserver(resize).observe(canvas);resize();
+  function animate(){cancelAnimationFrame(frame);if(!document.hidden)frame=requestAnimationFrame(draw);}
+  document.addEventListener('visibilitychange',animate);animate();
+})();

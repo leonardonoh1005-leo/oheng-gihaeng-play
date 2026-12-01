@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#eeeadf">
+<title>오행기행 · 청죽림 전투</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="locale.js"></script>
+<script defer src="landscape.js"></script>
+<script defer src="game.js"></script>
+</head>
+<body>
+<svg class="element-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+<defs>
+<symbol id="icon-wood" viewBox="0 0 24 24"><path fill="currentColor" d="M11 21v-7C4 14 2 10 2 5c6 0 10 2 11 7 1-6 4-9 9-10 0 8-3 12-9 13v6z"/></symbol>
+<symbol id="icon-fire" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M12 1c1 5 7 6 6 12 2-1 2-4 2-5 6 10-1 15-8 15S1 18 3 12c1-3 3-4 4-7 0 4 1 5 2 6 3-3 4-6 3-10zm1 11c0 3-5 5-4 8 1 2 5 2 6-1 1-2-1-4-2-7z"/></symbol>
+<symbol id="icon-earth" viewBox="0 0 24 24"><path fill="currentColor" d="m1 15 5-9 6 1 4-5 7 13-8-2-7 3zm0 2 7 1 7-3 8 2v3l-8-2-7 3-7-1zm0 5 7 1 7-3 8 2v1H1z"/></symbol>
+<symbol id="icon-metal" viewBox="0 0 24 24"><path fill="currentColor" d="m3 10 6-6h11l-6 6zm-2 9 2-7h11l-2 7zm13-1 2-7 5-5 2 7-7 6z"/></symbol>
+<symbol id="icon-water" viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M12 1C10 6 4 11 4 15a8 8 0 1 0 16 0c0-4-6-10-8-14zm-5 14c0 4 2 6 5 6v-2c-2 0-3-2-3-4z"/></symbol>
+</defs></svg>
+<main class="game-shell" aria-label="오행기행 전투">
+<header class="game-header">
+  <div class="game-title"><span class="seal" aria-hidden="true">五</span><div><div class="eyebrow" id="chapter"></div><h1 id="location"></h1></div></div>
+  <nav class="battle-tools" aria-label="전투 메뉴"><button id="battleDetails" type="button" aria-haspopup="dialog">전투 정보</button><button id="bagButton" type="button">가방</button><button id="guide" type="button">도감</button></nav>
+</header>
+<section class="field" aria-label="전장">
+<div class="field-top"><div id="partyHud" class="hud party-hud" role="group" aria-label="일행의 체력과 경험치"></div>
+<div class="hud enemy"><small id="affinity"></small><div><strong id="foe"></strong><span id="foehp"></span></div><meter id="enemybar" min="0"></meter></div></div>
+<canvas id="scene" width="640" height="160" aria-hidden="true"></canvas>
+<div class="field-bottom"><span id="turn"></span><div id="effect" aria-hidden="true"></div><span id="status"></span></div>
+</section>
+<div class="intent"><span id="intentLabel">적의 기척</span><div><strong id="intent"></strong><div id="soloNotice"></div></div></div>
+<section class="battle-affinity" aria-label="오행 상성">
+  <div class="flow-heading"><span>상생 순환 <b>목 → 화 → 토 → 금 → 수 → 목</b></span><strong id="combatPower"></strong></div>
+  <div id="affinityPath" aria-label="셋째 패에서 적까지의 상성" role="group"></div>
+</section>
+<div class="desk">
+<section class="panel"><div class="panel-title"><h2>기운 패</h2><span id="energy"></span></div><div class="reels" id="reels" role="group" aria-label="기운 세 칸과 인접한 기운의 관계">
+<button type="button"></button><span class="link-mark" role="img"></span>
+<button type="button"></button><span class="link-mark" role="img"></span>
+<button type="button"></button>
+</div>
+<button id="spin" class="reroll"></button></section>
+<section class="panel action-panel" aria-label="행동 선택">
+<div class="actors" role="group" aria-label="행동할 인물"><span id="actorTrait">행동할 인물</span></div>
+<div class="moves" role="group" aria-label="행동 선택"><button data-move="attack" id="attackMove">장비 공격</button><button data-move="guard">守 <span>방어</span></button><button data-move="cover" id="cover"><span>엄호</span><small id="coverCost"></small></button><button type="button" data-move="skill" id="jobSkill" hidden><span id="jobSkillName"></span><small id="skillCost"></small></button></div>
+<button id="act" class="primary"></button></section>
+</div>
+<div id="live" class="sr" role="status" aria-live="polite"></div>
+</main>
+<dialog id="heroSelect" aria-labelledby="heroSelectTitle" aria-describedby="heroSelectHint">
+<form id="heroForm">
+<div class="start-top"><div class="hero-brand"><span class="seal" aria-hidden="true">五</span>오행기행</div><select id="language" aria-label="Language / 언어"><option value="ko" lang="ko">한국어</option><option value="en" lang="en">English</option></select></div>
+<h2 id="heroSelectTitle">미르의 오행</h2>
+<p id="heroSelectHint">홀로 청죽림에 들어서는 미르에게 어떤 기운을 줄까요?</p>
+<div class="starter-layout">
+<fieldset class="element-options" aria-describedby="cycleOrder"><legend>타고난 오행</legend>
+<span id="cycleOrder" class="sr">시계 방향으로 목은 화를, 화는 토를, 토는 금을, 금은 수를, 수는 목을 키웁니다.</span>
+<div class="element-wheel">
+<canvas id="cycleArrows" width="520" height="520" aria-hidden="true"></canvas>
+<div class="cycle-center" aria-hidden="true"><strong>상생</strong><span id="cyclePair"></span></div>
+<label><input type="radio" name="affinity" value="wood"><b aria-hidden="true">木</b><span>목</span></label>
+<label><input type="radio" name="affinity" value="fire" checked><b aria-hidden="true">火</b><span>화</span></label>
+<label><input type="radio" name="affinity" value="earth"><b aria-hidden="true">土</b><span>토</span></label>
+<label><input type="radio" name="affinity" value="metal"><b aria-hidden="true">金</b><span>금</span></label>
+<label><input type="radio" name="affinity" value="water"><b aria-hidden="true">水</b><span>수</span></label>
+</div>
+</fieldset>
+<div class="starter" aria-live="polite" aria-atomic="true">
+<div class="hero-art" id="starterArt" aria-hidden="true"><b id="starterGlyph"></b><canvas id="starterPortrait" width="46" height="48"></canvas></div>
+<div><strong id="starterGear"></strong><p id="starterStyle"></p><span id="starterTrait"></span></div>
+<div class="starter-relations"><strong>슬롯 상성</strong><span id="starterFeeds"></span><span id="starterChecks"></span></div>
+</div>
+</div>
+<button id="beginJourney" type="submit" class="primary">여정 시작</button>
+</form></dialog>
+<dialog id="arrival" aria-labelledby="arrivalTitle" aria-describedby="arrivalStory">
+<canvas id="arrivalScene" width="224" height="86" aria-hidden="true"></canvas>
+<h2 id="arrivalTitle"></h2><p id="arrivalStory"></p>
+<div class="arrival-profile"><strong id="arrivalAffinity"></strong><span id="arrivalGear"></span></div>
+<button type="button" id="travelTogether" class="primary"></button>
+</dialog>
+<dialog id="details" aria-labelledby="detailsTitle">
+<div class="dialoghead"><h2 id="detailsTitle">전투 정보</h2><form method="dialog"><button class="close">닫기</button></form></div>
+<div id="route" aria-label="여정 진행도"></div>
+<div class="growth"><strong id="growthName"></strong><button id="promote" type="button" class="outline" hidden>전직 선택</button><span id="growthXP"></span><span id="growthStats"></span><button type="button" id="invest" class="outline" hidden></button></div>
+<div class="target-match" role="group" aria-label="장비에서 적으로 가는 최종 피해"><span id="targetWeapon"></span><b id="targetRelation" class="affinity-mark"></b><span id="targetFoe"></span><strong id="damageResult"></strong></div>
+<div class="preview"><strong id="moveName"></strong><p id="preview"></p></div>
+<p id="incomingPreview"></p><p id="chain"></p><p class="sub" id="slotHint"></p>
+<section class="log"><h2>전투 기록</h2><ol id="log"></ol></section>
+</dialog>
+<dialog id="inventory" aria-labelledby="inventoryTitle">
+<h2 id="inventoryTitle">인벤토리</h2><p id="inventoryContext"></p>
+<h3>장착 장비</h3><div class="equipment" id="equipmentSlots"></div>
+<section id="comparison" hidden aria-labelledby="compareTitle">
+<h3 id="compareTitle"></h3>
+<table><thead><tr><th scope="col">항목</th><th scope="col">현재 장착</th><th scope="col">후보</th></tr></thead><tbody id="compareRows"></tbody></table>
+<div class="compare-actions"><button id="cancelCompare" type="button" class="outline">취소</button><button id="equipCandidate" type="button" class="outline">후보 장비 장착</button></div>
+</section>
+<section id="absorption" aria-labelledby="absorbTitle">
+<h3 id="absorbTitle">무기 흡수</h3>
+<p>같은 종류·등급의 미장착 장비 2개를 재료로 사용합니다. 장비는 Lv.3에 일반에서 희귀로, Lv.5에 영웅으로 승급합니다.</p>
+<label for="absorbMember">성장시킬 장비의 주인</label> <select id="absorbMember"></select>
+<p id="absorbPreview"></p><small id="absorbEffect"></small><p id="absorbMaterials"></p>
+<button id="absorbWeapon" type="button" class="outline">재료를 흡수해 레벨업</button>
+<div id="absorbResult" role="status"></div>
+</section>
+<h3>보유 아이템</h3><ul id="bagItems"></ul>
+<button id="inventoryDone" type="button" class="primary"></button>
+</dialog>
+<dialog id="book"><div class="dialoghead"><div class="eyebrow">전투 도감</div><button class="close" aria-label="도감 닫기">닫기 ×</button></div><h2>강호의 다섯 기운</h2>
+<div class="guide-elements" aria-hidden="true"></div>
+<p>첫 칸이 출발점입니다. 1번이 2번에, 이어서 2번이 3번에 주는 영향만 읽습니다. 앞 기운이 다음 기운을 키우면 상생, 누르면 상극, 그 밖에는 영향 없음으로 표시합니다.</p>
+<p>위력은 100%에서 시작해 오른쪽으로 누적됩니다. 상생마다 50%p를 더하고, 상극마다 50%p를 뺍니다. 영향이 없으면 직전 위력을 이어받습니다. 예를 들어 수 → 목 → 목은 100% → 150% → 150%입니다.</p>
+<p>슬롯 최종 위력에 셋째 패 → 지원 인물 → 행동 인물 → 선택한 장비의 상성을 같은 방식으로 더합니다. 행동할 인물을 고르면 자신을 제외한 생존 일행 중 합류 순서가 가장 빠른 한 명이 지원합니다. 각 전투 전에 인벤토리에서 인물마다 공격 또는 수비 장비 하나를 장착합니다. 수비 장비로도 기본 밀치기를 할 수 있습니다. 합산한 전투 위력은 최소 0%입니다. 이 위력을 오행 공격·추가 방어·회복량에 곱한 뒤 반올림합니다.</p>
+<p>마지막에는 장비에서 적으로 주는 영향을 판정합니다. 장비가 적의 기운을 누르면 피해 1.5배, 키워 주면 0.5배, 영향이 없으면 1배입니다. 기본 공격에도 이 배율을 적용하고 최종 피해를 반올림합니다. 회복과 방어량은 일행 위력으로 결정합니다.</p>
+<p>한 턴에는 살아 있는 일행이 각자 한 번씩 행동합니다. 먼저 행동할 인물을 고를 수 있고, 공격과 방어 모두 그 인물의 행동 한 번을 사용합니다. 매 전투의 2·4·6턴처럼 짝수 턴에는 마지막 공방 뒤 적이 한 번 더 공격합니다. 봉화대의 최종 보스 적염호는 이때 전용 기술 홍련 포효를 사용합니다. 해당 턴이 시작될 때 살아 있는 일행 중 한 명을 같은 확률로 정하고, 적의 기척에 표적과 예상 피해를 표시합니다. 표적이 공방 중 쓰러지면 남은 인물로 표적이 바뀝니다. 이번 턴에 방어를 확정한 인물은 턴 끝까지 그 방어량을 유지합니다. 단독 공격을 맞으면 오행 상성을 적용한 피해에서 자신의 방어량을 한 번 뺍니다. 토 패의 추가 방어도 포함됩니다.</p>
+<p>동료가 단독 공격의 표적이면 자신의 행동 한 번으로 엄호할 수 있습니다. 미르는 호위패 1개, 연은 호위술 1회를 여정 동안 사용할 수 있습니다. 엄호를 확정할 때 소모하며, 이번 공방을 견디면 턴 끝에 자신의 오행 상성으로 피해를 대신 받습니다. 엄호자는 이 행동으로 공격하거나 방어량을 얻지 않습니다.</p>
+<p>공격을 확정하면 선택한 인물이 먼저 공격합니다. 적이 살아 있으면 예고한 기술로 그 인물을 한 번 공격합니다. 패 고정이나 재스핀 중에는 공방이 진행되지 않습니다. 적의 오행이 그 인물의 기운을 누르면 1.5배, 키워 주면 0.5배, 영향이 없으면 1배입니다. 기본 피해에 배율을 곱해 반올림하고 방어량을 뺀 만큼 그 인물의 체력만 줄어듭니다. 수 기운으로 방어하면 행동한 인물이 회복합니다. 체력이 0이 되면 행동과 지원이 중단되고, 합류한 일행 모두가 쓰러지면 패배합니다.</p>
+<div class="rule"><b>상생</b> 목 → 화 → 토 → 금 → 수 → 목</div><div class="rule"><b>상극</b> 목 → 토 → 수 → 화 → 금 → 목</div>
+<h3>한 수를 두는 법</h3><p>매 공방에 기운 세 칸을 무료로 받습니다. 필요한 칸을 고정하고 주인공의 내공 10을 써서 나머지를 다시 뽑을 수 있습니다. 동료의 차례에도 주인공이 재스핀을 맡습니다. 주인공이 쓰러지면 무료 패로 싸웁니다. 다시 뽑을 때 각 칸의 오행 확률은 각각 20%입니다.</p>
+<p>목 패로 활을 쏘면 일반 목 활은 다음 한 공방, 희귀 목 활은 다음 두 공방 동안 덩굴이 남습니다. 그동안 화 패로 창을 쓰면 덩굴을 소모해 추가 피해를 줍니다. 희귀 공격 장비의 공격 보너스는 오행 배율을 계산하기 전에 더해집니다. 해당 패가 없어도 기본 공격이 가능합니다.</p>
+<p>목·화·금은 공격 속성입니다. 금 검은 금 패로 강철 베기를 씁니다. 수·토는 수비 속성으로, 어떤 장비든 방어하면 수 패는 자신을 회복시키고 토 패는 방어량을 더합니다. 수 방패의 회복과 토 갑옷의 방어 보너스는 해당 패 없이도 방어할 때 발동하며 패 효과와 합산됩니다. 속성의 역할과 관계없이 모든 패가 슬롯 상생·상극 계산에 참여합니다.</p>
+<p>행동하는 인물과 같은 속성 패가 하나라도 있으면 캐릭터 특성이 한 번 발동합니다. 목·화·금 인물은 기본 공격과 공격 기술의 공격력이 2 오릅니다. 수 인물은 방어할 때 회복량이 2, 토 인물은 방어량이 2 늘어납니다. 장비 속성과 무관하며 같은 패가 여러 장이어도 보너스는 한 번만 받습니다.</p>
+<h3>장비 전리품</h3><p>적을 쓰러뜨릴 때마다 한 번 추첨합니다. <strong id="dropRates"></strong>입니다. 각 등급에서 다섯 종류의 장비가 나올 확률은 같습니다. 획득한 장비는 인벤토리에 보관되며 다음 전투 준비 때 비교하고 장착할 수 있습니다.</p>
+<h3>무기 흡수</h3><p>전투 준비 중 장착 장비에 종류와 등급이 같은 미장착 장비 2개를 흡수시키면 장비 레벨이 1 오릅니다. 낮은 레벨의 재료부터 사용합니다. 공격 장비는 공격력, 방패는 회복량, 갑옷은 방어량이 오릅니다. 일반 장비는 3레벨에 희귀로, 희귀 장비는 5레벨에 영웅으로 승급합니다. 최고 장비 레벨은 5입니다.</p>
+<h3>일행의 성장</h3><p>승리하면 살아 있는 일행이 각자 처치 경험치를 얻습니다. 다음 레벨에 필요한 경험치는 현재 레벨 × 10이며, 남은 경험치는 이월됩니다. 미르는 최대 체력과 공격력이, 연은 방어력과 회복력이 더 빠르게 오릅니다. 레벨마다 각자 2포인트를 받아 추가로 투자할 수 있습니다. 남은 포인트는 다음 행동을 고를 때도 사용할 수 있습니다. 공격력은 장비 공격의 기본 위력을 결정합니다. 방어력은 방어 행동으로 막는 기본 피해량이고, 회복력은 수 패로 방어할 때 전투 위력을 곱하기 전의 기본 회복량입니다.</p>
+<h3>일행의 전직</h3><p>주인공은 오행을 선택해 혼자 출발합니다. 각 스테이지를 돌파하면 다음 전투에 앞서 동료를 한 명 만납니다. 동료의 오행은 처음 만날 때 다섯 기운 중 같은 확률로 정해지며 서로 겹칠 수 있습니다. 모든 동료는 1레벨, 경험치 0으로 합류합니다. 10레벨부터 목은 신궁·수호의선, 화는 화창무사·화령술사, 토는 반석장군·지맥수호자, 금은 철위검사·월영검객, 수는 청류의선·현파위사 중 하나로 전직합니다. 전직을 미루면 해당 인물의 행동 차례에 선택할 수 있습니다. 전용 기술은 각자 전투당 한 번, 자신의 행동 한 번을 사용합니다.</p>
+<button id="return" class="primary">전장으로 돌아가기</button></dialog>
+<dialog id="levelUp" aria-labelledby="levelUpTitle">
+<h2 id="levelUpTitle">레벨업</h2>
+<p>1포인트로 최대 체력은 3, 공격력·방어력·회복력은 1 올릴 수 있습니다. 남은 포인트는 보관됩니다.</p>
+<div id="statChanges"></div>
+<button id="confirmPoints" class="primary" type="button">배분 확정</button>
+</dialog>
+<dialog id="promotion" aria-labelledby="promotionTitle">
+<h2 id="promotionTitle">미르의 전직</h2>
+<p>두 직업의 복장과 기술을 살펴보고 선택하세요. 전직하면 전투마다 한 번 전용 기술을 쓸 수 있습니다.</p>
+<fieldset class="job-options"><legend class="sr">직업 선택</legend>
+<div class="job-option">
+<label><input type="radio" name="job" value="warrior"><strong></strong><canvas width="142" height="78" aria-hidden="true"></canvas><small></small></label>
+<button type="button" class="outline preview-skill"></button>
+</div>
+<div class="job-option">
+<label><input type="radio" name="job" value="mystic"><strong></strong><canvas width="142" height="78" aria-hidden="true"></canvas><small></small></label>
+<button type="button" class="outline preview-skill"></button>
+</div>
+</fieldset>
+<div class="job-actions"><button type="button" id="postponeJob" class="outline">나중에 선택</button><button type="button" id="confirmJob" class="primary" disabled>전직 확정</button></div>
+</dialog>
+<dialog id="result" aria-labelledby="resultName"><div id="resultStep" class="eyebrow"></div><h2 id="resultName"></h2><p id="resultText"></p><ul id="rewards" aria-label="전투 보상"></ul><button id="next" class="primary"></button></dialog>
+</body></html>
