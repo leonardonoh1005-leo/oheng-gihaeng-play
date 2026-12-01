@@ -5,10 +5,10 @@
     return '<svg class="element-icon '+key+'" aria-hidden="true" focusable="false"><use href="#icon-'+key+'"></use></svg>';
   }
   const $ = id => document.getElementById(id);
-  // Keep one live matchup diagram when it moves between the board and Battle Info.
+  // On phones the full breakdown is available alongside the compact battle readout.
   const affinityPanel=document.querySelector('.battle-affinity');
   const commandDesk=document.querySelector('.desk');
-  const compactBoard=matchMedia('(max-width: 700px) and (max-height: 720px), (orientation: landscape) and (max-height: 520px)');
+  const compactBoard=matchMedia('(max-width: 700px), (orientation: landscape) and (max-height: 520px)');
   function placeAffinityPanel(){
     if(compactBoard.matches)$('route').after(affinityPanel);
     else commandDesk.before(affinityPanel);
@@ -507,11 +507,11 @@
     const weapon=items[s.equipped[s.actor]];
     const supportId=Object.keys(s.hp).find(id=>id!==s.actor && s.hp[id]>0);
     const support=party[supportId];
-    const path=[{name:t('셋째 패'),element:s.hand[2]}];
-    if(support)path.push({name:t('지원 ')+support.name,element:support.element});
+    const path=[{name:t('셋째 패'),shortName:t('셋째 패'),element:s.hand[2]}];
+    if(support)path.push({name:t('지원 ')+support.name,shortName:support.name,element:support.element});
     path.push(
-      {name:t('행동 ')+actor.name,element:actor.element},
-      {name:itemName(weapon),element:weaponElements[weapon.kind]}
+      {name:t('행동 ')+actor.name,shortName:actor.name,element:actor.element},
+      {name:itemName(weapon),shortName:t('장비'),element:weaponElements[weapon.kind]}
     );
     const relations=path.slice(1).map((node,i)=>elementRelation(path[i].element,node.element));
     const combatPower=Math.max(0,relations.reduce((total,r)=>total+r.change,finalPower));
@@ -588,9 +588,9 @@
     return {guarding,traitLabel,damage,heal,healTarget,skillCover,block,vinesAfter,title,note,received,path,relations,combatPower,targetRelation,damageFactor,beforeAffinity,incomingMatch,incoming,blocked,interrupted};
   }
   function renderAffinity(hand,action){
-    const chain=[];
+    const chain=[], compact=[], pathDescription=[];
     const foe=encounters[s.stage];
-    const path=[...action.path,{name:foe.foe,element:foe.element}];
+    const path=[...action.path,{name:foe.foe,shortName:isEnglish?'Foe':'적',element:foe.element}];
     path.forEach((node,i)=>{
       if(i>0){
         const atTarget=i===path.length-1;
@@ -604,13 +604,40 @@
         mark.append(r.label,amount);
         mark.title=r.description;
         chain.push(mark);
+        const arrow=document.createElement('span');
+        arrow.className='path-arrow';
+        arrow.dataset.kind=r.kind;
+        if(atTarget)arrow.classList.add('to-foe');
+        if(r.kind!=='none'){
+          const word=document.createElement('span');
+          word.className='path-word';
+          word.textContent=r.label;
+          arrow.append(word);
+        }
+        const direction=document.createElement('span');
+        direction.className='path-direction';
+        direction.textContent=r.kind==='none'?'⇢':'→';
+        if(atTarget)arrow.append('×'+action.damageFactor);
+        arrow.append(direction);
+        arrow.title=r.description+' · '+amount.textContent;
+        compact.push(arrow);
+        pathDescription.push(r.label+' '+amount.textContent);
       }
       const card=document.createElement('span');
       card.className='affinity-node';
       card.innerHTML='<small>'+node.name+'</small><b>'+elementIcon(node.element)+elements[node.element][1]+'</b>';
       chain.push(card);
+      const badge=document.createElement('span');
+      badge.className='path-badge';
+      badge.innerHTML=elementIcon(node.element);
+      badge.append(node.shortName);
+      badge.title=node.name+' · '+elements[node.element][1];
+      compact.push(badge);
+      pathDescription.push(badge.title);
     });
     $('affinityPath').replaceChildren(...chain);
+    $('mobileAffinity').replaceChildren(...compact);
+    $('mobileAffinity').setAttribute('aria-label',t('셋째 패에서 적까지의 상성')+' · '+pathDescription.join(' → '));
     $('combatPower').textContent=t('슬롯 ')+hand.finalPower+t('% → 전투 ')+action.combatPower+'%';
     const weapon=items[s.equipped[s.actor]];
     $('targetWeapon').innerHTML=elementIcon(weaponElements[weapon.kind])+itemName(weapon);
