@@ -558,3 +558,29 @@ body{background:#132820}
   :lang(en).path-arrow:not(.to-foe)[data-kind=feeds] .path-direction::after{content:'↗';font-size:13px}
   :lang(en).path-arrow:not(.to-foe)[data-kind=checks] .path-direction::after{content:'↘';font-size:13px}
 }
+
+
+#mobileAffinity{position:relative}
+button.path-arrow{
+  position:relative;padding:0;border:0;border-radius:3px;background:#2b473b;
+  font-family:inherit;font-weight:700;line-height:1
+}
+/* Enlarge the touch target without widening the one-line path. */
+.path-arrow::before{
+  content:'';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:max(28px,100%);height:28px
+}
+.path-arrow[aria-expanded=true]{outline:1px solid currentColor}
+#pathHint:not([hidden]){
+  display:block;position:absolute;z-index:3;inset:auto 3px calc(100% + 3px);
+  padding:6px 8px;border:1px solid #819379;border-radius:5px;background:#142b23;
+  color:#fff3cf;text-align:center;font:600 12px/1.35 system-ui;white-space:normal
+}
+#pathHint::after{
+  content:'';position:absolute;left:var(--pointer);bottom:-4px;width:6px;height:6px;
+  background:#142b23;border:solid #819379;border-width:0 1px 1px 0;
+  transform:translateX(-50%) rotate(45deg)
+}
+@media(orientation:landscape) and (max-height:520px){
+  .path-arrow::before{top:auto;bottom:-2px;transform:translateX(-50%)}
+}
