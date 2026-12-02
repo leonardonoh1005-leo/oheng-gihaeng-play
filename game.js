@@ -614,7 +614,7 @@
     const incomingMatch=damageMatch(foe.element,actor.element);
     const [,baseAttack]=attack();
     const incoming=Math.round(baseAttack*incomingMatch.factor);
-    let damage=0, heal=0, block=0, vinesAfter=Math.max(0,s.vines-1), title='', note='';
+    let baseDamage=0, heal=0, block=0, vinesAfter=Math.max(0,s.vines-1), title='', note='';
     const guarding=(skill?.action ?? s.move)==='guard';
     let healTarget=skill && s.job[s.actor]==='warden' && s.hp[s.protagonist]>0?s.protagonist:s.actor;
     if(skill?.aid){
@@ -644,32 +644,32 @@
       const root=has('wood');
       if(root)vinesAfter=Math.max(vinesAfter,weapon.vineDuration);
       const base=attackPower+(root?2:0);
-      damage=skill?Math.round((base+6)*combatPower/100):root?scaled('wood',base):base;
+      baseDamage=base+(skill?6:0);
       title=actor.name+(skill?' · '+skill.skill:root?t(' · 덩굴 화살'):t(' · 기본 사격'));
       note=skill?skill.effect:root?itemEffect(weapon):t('목 패가 없어 보통 화살을 쏜다.');
     }else if(weapon.kind==='spear'){
       const fire=Boolean(skill) || has('fire'); const combo=s.vines&&fire;
       if(combo)vinesAfter=0;
       const base=attackPower+(combo?14+weapon.igniteBonus:4)+(skill?4:0);
-      damage=fire?Math.round(base*combatPower/100):attackPower+1;
+      baseDamage=fire?base:attackPower+1;
       title=actor.name+' · '+(skill?skill.skill+(combo?t(' · 덩굴 점화'):''):combo?t('목생화 · 덩굴 점화'):fire?t('불꽃 찌르기'):t('기본 찌르기'));
       note=skill?skill.effect:combo?t('화 창의 불이 목 활의 덩굴을 타고 번진다.'):fire?t('화 기운을 창끝에 싣는다.'):t('화 패가 없어 보통 창격을 쓴다.');
     }else if(weapon.kind==='sword'){
       const finisher=s.enemy<=foe.hp/2?(skill?.finishBonus ?? 0):0;
       const base=attackPower+weapon.slashBonus+(skill?.slash ?? 0)+finisher;
-      damage=skill || has('metal')?Math.round(base*combatPower/100):attackPower;
+      baseDamage=skill || has('metal')?base:attackPower;
       block=skill?.parry ?? 0;
       title=actor.name+' · '+(skill?.skill ?? (has('metal')?t('강철 베기'):t('기본 베기')));
       note=skill?.effect ?? (has('metal')?itemEffect(weapon):t('금 패가 없어 기본 베기를 쓴다.'));
     }else{
-      damage=attackPower;
+      baseDamage=attackPower;
       title=actor.name+(weapon.kind==='shield'?t(' · 방패 밀치기'):t(' · 몸통 밀치기'));
       note=itemEffect(weapon);
     }
     const targetRelation=damageMatch(weaponElements[weapon.kind],foe.element);
     const damageFactor=targetRelation.factor;
-    const beforeAffinity=damage;
-    damage=Math.round(beforeAffinity*damageFactor);
+    const beforeAffinity=Math.round(baseDamage*combatPower/100);
+    const damage=Math.round(beforeAffinity*damageFactor);
     const interrupted=damage>0 && damage>=s.enemy;
     const blocked=Math.min(incoming,block);
     const received=interrupted?0:incoming-blocked;
