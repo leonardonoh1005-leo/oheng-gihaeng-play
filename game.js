@@ -443,6 +443,38 @@
       '<br>'+party[id].name+' · '+t('기본 공격력')+' '+basicGearAttack(id,item)+
       ' ('+(isEnglish?'Gear bonus':'장비 보너스')+' +'+item.bonus+')';
   }
+  function gearStatRows(id,current,candidate){
+    const stats=[
+      [t('기본 공격력'),basicGearAttack(id,current),basicGearAttack(id,candidate)]
+    ];
+    for(const [key,label] of [
+      ['bonus',t('공격 보너스')],
+      ['guardBlock',isEnglish?'Block on guard':'방어 시 추가 방어량'],
+      ['guardHeal',isEnglish?'Healing on guard':'방어 시 장비 회복량'],
+      ['vineDuration',isEnglish?'Entangle (exchanges)':'덩굴 지속 (공방)'],
+      ['slashBonus',isEnglish?'Steel Slash bonus':'강철 베기 보너스'],
+      ['igniteBonus',isEnglish?'Ignition bonus':'점화 보너스']
+    ]){
+      const from=current[key] ?? 0, to=candidate[key] ?? 0;
+      if(from || to)stats.push([label,from,to]);
+    }
+    return stats;
+  }
+  function statDelta(from,to){
+    const delta=to-from;
+    if(!delta)return '';
+    return '<b class="gear-delta '+(delta>0?'gain':'loss')+'">'+
+      (delta>0?'+':'−')+Math.abs(delta)+'</b>';
+  }
+  function gearChangeSummary(id,candidate){
+    const current=items[s.equipped[id]];
+    if(current===candidate)return '<div class="gear-comparison">'+t('현재 장착')+' · '+party[id].name+'</div>';
+    const changes=gearStatRows(id,current,candidate).filter(([,from,to])=>from!==to);
+    const rows=changes.map(([label,from,to])=>
+      '<div class="gear-change"><span>'+label+'</span><span>'+from+' → '+to+'</span>'+statDelta(from,to)+'</div>');
+    return '<div class="gear-comparison"><small>'+party[id].name+' · '+t('현재 장착')+' · '+itemName(current)+'</small>'+
+      (rows.join('') || (isEnglish?'No stat changes':'능력치 변화 없음'))+'</div>';
+  }
   const itemTip=$('itemTooltip');
   let tipAnchor=null;
   function hideItemTip(){
@@ -453,11 +485,12 @@
   function showItemTip(card){
     if(!inventory.open || tipAnchor===card)return;
     hideItemTip();
-    const id=card.dataset.owner || inventoryOwner;
-    const item=items[card.dataset.item || s.equipped[id]];
+    const id=inventoryOwner;
+    const item=items[card.dataset.item || s.equipped[card.dataset.owner]];
     itemTip.dataset.grade=item.grade || '';
     const profile=item.kind?gearProfile(id,item):(isEnglish?'Consumable':'소모품');
-    itemTip.innerHTML='<strong>'+itemName(item)+'</strong><div>'+profile+'</div><p>'+itemEffect(item)+'</p>';
+    itemTip.innerHTML='<strong>'+itemName(item)+'</strong><div>'+profile+'</div><p>'+itemEffect(item)+'</p>'+
+      (item.kind?gearChangeSummary(id,item):'');
     itemTip.hidden=false;
     const r=card.getBoundingClientRect(), box=itemTip.getBoundingClientRect(), gap=6;
     const x=Math.max(gap,Math.min(r.left+(r.width-box.width)/2,innerWidth-box.width-gap));
@@ -540,7 +573,8 @@
       const item=items[inspectedItem], owners=roster.filter(id=>s.equipped[id]===inspectedItem);
       inspection.dataset.grade=item.grade || '';
       inspection.innerHTML=sprite(item.kind || 'token')+'<div><strong>'+itemName(item)+'</strong><p>'+itemEffect(item)+'</p><small>'+
-        (item.kind?gearProfile(inventoryOwner,item):'')+(owners.length?'<br>'+t('현재 장착')+' · '+owners.map(id=>party[id].name).join(', '):'')+'</small></div>';
+        (item.kind?gearProfile(inventoryOwner,item):'')+(owners.length?'<br>'+t('현재 장착')+' · '+owners.map(id=>party[id].name).join(', '):'')+'</small>'+
+        (item.kind && inspectedItem!==s.equipped[inventoryOwner]?gearChangeSummary(inventoryOwner,item):'')+'</div>';
     }
     renderAbsorption();
   }
@@ -598,13 +632,11 @@
   function renderComparison(id,key){
     const current=items[s.equipped[id]], candidate=items[key];
     $('compareTitle').textContent=party[id].name+t('의 장비 비교');
-    const basic=item=>basicGearAttack(id,item);
-    const delta=basic(candidate)-basic(current);
     const rows=[
       [t('장비'),itemName(current),itemName(candidate)],
       [isEnglish?'Element':'오행',elements[weaponElements[current.kind]][1],elements[weaponElements[candidate.kind]][1]],
       [t('역할'),t(elementRoles[weaponElements[current.kind]]),t(elementRoles[weaponElements[candidate.kind]])],
-      [t('기본 공격력'),basic(current),basic(candidate)+(delta?' ('+(delta>0?'+':'')+delta+')':'')],
+      ...gearStatRows(id,current,candidate).map(([label,from,to])=>[label,from,to+' '+statDelta(from,to)]),
       [t('효과'),itemEffect(current),itemEffect(candidate)]
     ];
     $('compareRows').replaceChildren(...rows.map(([label,left,right])=>{
