@@ -852,3 +852,45 @@ button.path-arrow{
 .gear-comparison small{display:block;color:#e4ca8d;font-size:11px}
 .gear-change{display:grid;grid-template-columns:1fr auto 3ch;gap:7px;align-items:baseline;font-size:12px;font-variant-numeric:tabular-nums}
 .gear-change .gear-delta{text-align:right}
+
+#profile{width:min(490px,96vw);max-height:92dvh;overflow:auto;padding:12px 16px;color:#f4e8cb;background:linear-gradient(140deg,#30483d,#152a23);border:1px solid #b89c66;border-top:4px solid #cfb27a}
+#profile .dialoghead{background:#294035;color:#ffe4ab;gap:8px;z-index:2}
+#profile .dialoghead h2{font-size:21px;margin:3px 0}
+#profileRoster{display:flex;gap:4px;flex-wrap:wrap;margin:10px 0}
+#profileRoster button{display:inline-flex;align-items:center;gap:2px;background:#20362e;color:#e2dfc7;border:1px solid #69765e;border-radius:4px;padding:5px 8px;font-size:13px}
+#profileRoster button[aria-pressed=true]{color:#fff0cb;border-color:#e7c780;background:#485139}
+#profile .element-icon{color:var(--light-icon)}
+.profile-identity,.profile-xp{display:flex;align-items:center;gap:8px}
+.profile-identity h3{margin:0;font:700 20px var(--serif)}
+.profile-identity>span,#profilePoints{color:#d2c69e;font-size:12px}
+.profile-xp{font:600 11px system-ui;margin:5px 0}
+.profile-xp progress{accent-color:#bba069;min-width:0;flex:1;height:6px}
+#profile .profile-heading{font:700 14px var(--serif);color:#e2c890;margin:12px 0 6px}
+.profile-gear{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(3,auto);gap:5px;padding:7px;background:radial-gradient(ellipse at center,#395241,#1a2e26 76%);border:1px solid #576b54;border-radius:5px}
+#profileSlots{display:contents}
+.profile-portrait{grid-area:2 / 2;align-self:center;justify-self:center;width:min(100%,100px);aspect-ratio:1;background:radial-gradient(ellipse at 50% 88%,#78936877,transparent 55%)}
+.profile-portrait canvas{width:100%;height:100%;image-rendering:pixelated}
+.profile-slot{display:grid;align-content:center;justify-items:center;min-width:0;text-align:center;padding:3px;border:1px dashed #6d7963;border-radius:4px;color:#b9c3ac;gap:1px;background:#1c3128}
+.profile-slot small{font:650 11px system-ui;color:#dfd4b5}
+.profile-slot b{font-size:11px;line-height:1.2}
+.profile-slot[data-slot=helmet]{grid-area:1 / 2}
+.profile-slot[data-slot=weapon]{grid-area:2 / 1}
+.profile-slot[data-slot=armor]{grid-area:2 / 3}
+.profile-slot[data-slot=boots]{grid-area:3 / 2}
+.profile-slot[data-slot=item]{grid-area:3 / 3}
+.profile-slot[data-filled=true]{border:1px solid #bd9f69;background:#344338;color:#ffe0a5}
+.profile-slot[data-grade="희귀"]{border-color:#81c9e4}
+.profile-slot[data-grade="영웅"]{border-color:#cc9ad7}
+.profile-slot .game-sprite{width:36px;height:36px}
+.slot-silhouette{width:22px;height:22px;background:#8f9b82}
+[data-slot=helmet] .slot-silhouette{clip-path:polygon(8% 92%,8% 40%,23% 40%,23% 18%,37% 18%,37% 7%,73% 7%,73% 19%,85% 19%,85% 40%,94% 40%,94% 92%,76% 92%,76% 62%,28% 62%,28% 92%)}
+[data-slot=boots] .slot-silhouette{clip-path:polygon(40% 9%,82% 9%,78% 70%,90% 76%,90% 90%,8% 90%,8% 72%,38% 60%)}
+[data-slot=armor] .slot-silhouette{clip-path:polygon(0 25%,28% 5%,40% 17%,60% 17%,72% 5%,100% 25%,86% 49%,74% 43%,78% 95%,22% 95%,26% 43%,14% 49%)}
+[data-slot=weapon] .slot-silhouette{clip-path:polygon(88% 4%,85% 27%,43% 68%,55% 80%,47% 87%,34% 76%,12% 98%,4% 90%,26% 68%,13% 55%,21% 47%,34% 59%)}
+[data-slot=item] .slot-silhouette{clip-path:polygon(26% 4%,74% 4%,62% 28%,75% 37%,89% 62%,86% 87%,74% 96%,26% 96%,14% 87%,11% 62%,25% 37%,38% 28%)}
+#profileStats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:0}
+#profileStats>div{border-top:1px solid #778569;background:#20362b;padding:4px 6px}
+#profileStats dt{font-size:11px;color:#d5d8be}
+#profileStats dd{margin:0;font:700 17px system-ui;color:#fff0c8}
+#profilePoints{margin:4px 0 0}
+@media(max-width:420px){.game-shell .game-title{min-width:0}.game-shell .game-title>div{min-width:0}.game-header h1{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.game-header .battle-tools{gap:2px}.battle-tools button{padding-inline:4px}}

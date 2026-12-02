@@ -1,6 +1,21 @@
 // English UI strings. Combat state and item keys are independent of the display language.
 (()=>{
   const english={
+  "캐릭터 정보": "Character sheet",
+  "장비 보기": "View gear",
+  "인물": "Party",
+  "일행": "Party members",
+  "경험치": "XP",
+  "장착 슬롯": "Equipment slots",
+  "기본 능력치": "Base stats",
+  "무기": "Weapon",
+  "방어구": "Armor",
+  "헬멧": "Helmet",
+  "신발": "Footwear",
+  "아이템": "Item",
+  "빈 슬롯": "Empty",
+  "전직 전": "Unpromoted",
+  "미배분 포인트": "Unspent points",
   "목": "Wood",
   "화": "Fire",
   "토": "Earth",

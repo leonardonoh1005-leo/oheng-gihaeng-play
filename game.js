@@ -434,6 +434,64 @@
     return '<span aria-hidden="true" class="game-sprite sprite-'+kind+'"></span>';
   }
   let inventoryOwner, inspectedItem, comparing=null, absorptionResult=null;
+  let profileMember;
+  function openProfile(id){
+    profileMember=id;
+    $('profileRoster').replaceChildren();
+    renderProfile();
+    $('profile').showModal();
+  }
+  function renderProfile(){
+    const id=profileMember, growth=s.growth[id], person=party[id], gear=items[s.equipped[id]];
+    const roster=$('profileRoster');
+    for(const member of Object.keys(s.hp)){
+      let button=roster.querySelector('[data-profile-member="'+member+'"]');
+      if(!button){
+        button=document.createElement('button');
+        button.type='button';
+        button.dataset.profileMember=member;
+        roster.append(button);
+      }
+      button.innerHTML=elementIcon(party[member].element)+party[member].name;
+      button.setAttribute('aria-pressed',member===id);
+    }
+    $('profileName').innerHTML=elementIcon(person.element)+memberLabel(id);
+    $('profileClass').textContent=s.job[id]?jobs[s.job[id]].name:t('전직 전');
+    $('profileXP').max=nextLevelXP(growth.level);
+    $('profileXP').value=growth.xp;
+    $('profileXPText').textContent=growth.xp+' / '+nextLevelXP(growth.level);
+    window.battleArt.previewOutfit($('profilePortrait'),id,s.job[id],gear);
+    const equippedSlot=gear.kind==='armor'?'armor':'weapon';
+    const slots=[['helmet','헬멧'],['weapon','무기'],['armor','방어구'],['boots','신발'],['item','아이템']];
+    $('profileSlots').innerHTML=slots.map(([slot,label])=>{
+      const filled=slot===equippedSlot;
+      const art=filled?sprite(gear.kind):'<i class="slot-silhouette" aria-hidden="true"></i>';
+      const name=filled?itemName(gear)+(gear.level===1?' · Lv.1':''):t('빈 슬롯');
+      const tag=filled?'button':'div';
+      return '<'+tag+(filled?' type="button"':'')+' class="profile-slot" data-slot="'+slot+'" data-filled="'+filled+'" data-grade="'+(filled?gear.grade:'')+'">'+
+        '<small>'+t(label)+'</small>'+art+'<b>'+name+'</b>'+(filled?'<small>'+t('장비 보기')+' ›</small>':'')+'</'+tag+'>';
+    }).join('');
+    const stats=growthStats(id);
+    $('profileStats').innerHTML=Object.entries(statLabels).map(([key,label])=>
+      '<div><dt>'+label+'</dt><dd>'+stats[key]+'</dd></div>').join('');
+    $('profilePoints').textContent=t('미배분 포인트')+' · '+growth.points+'P';
+  }
+  $('profileRoster').onclick=event=>{
+    const button=event.target.closest('button[data-profile-member]');
+    if(button){profileMember=button.dataset.profileMember;renderProfile();}
+  };
+  $('profileSlots').onclick=event=>{
+    if(!event.target.closest('button[data-slot]'))return;
+    $('profile').close();
+    if(!inventory.open)openInventory(profileMember);
+    else{
+      inventoryOwner=profileMember;
+      inspectItem(s.equipped[profileMember]);
+    }
+    $('equipmentSlots').querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+  };
+  $('profileButton').onclick=()=>openProfile(s.actor);
+  $('inventoryProfile').onclick=()=>openProfile(inventoryOwner);
   function basicGearAttack(id,item){
     return growthStats(id).attack+item.bonus+(item.kind==='spear'?1:0);
   }
@@ -519,12 +577,12 @@
   inventory.addEventListener('scroll',hideItemTip);
   inventory.addEventListener('close',hideItemTip);
   window.addEventListener('resize',hideItemTip);
-  function openInventory(){
-    inventoryOwner=s.actor;
+  function openInventory(id=s.actor){
+    inventoryOwner=id;
     inspectedItem=s.equipped[inventoryOwner];
     comparing=null;
     absorptionResult=null;
-    renderInventory(s.actor);
+    renderInventory(id);
     inventory.showModal();
   }
   function renderInventory(absorbOwner=$('absorbMember').value){
@@ -959,6 +1017,7 @@
     $('battleDetails').dataset.growth=Boolean(growth.points || canPromote(s.actor));
     $('battleDetails').setAttribute('aria-label',growth.points || canPromote(s.actor)?t('전투 정보 · 성장 가능'):t('전투 정보'));
     $('bagButton').disabled=inputLocked();
+    $('profileButton').disabled=inputLocked();
     const actionLabel=phaseText || f.title+t(' 사용 · 가할 피해 ')+f.damage+t(' / 받을 피해 ')+f.received+(f.heal?' · '+(f.healTarget===s.actor?'':party[f.healTarget].name+' ')+t('회복 +')+f.heal:'');
     const confirm=$('act');
     confirm.setAttribute('aria-label',actionLabel);
@@ -1399,6 +1458,7 @@
       refreshRoster();
       render();
       if(inventory.open)renderInventory();
+      if($('profile').open)renderProfile();
     }
   });
   renderGuide();
