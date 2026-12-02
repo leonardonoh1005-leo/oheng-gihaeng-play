@@ -251,6 +251,12 @@
     }else{
       rect(ctx,-2,-35,4,4,'#233b32');rect(ctx,-4,-30,8,2,'#b7513d');
     }
+    const armor=weapon.wornArmor || (weapon.kind==='armor'?weapon:null);
+    if(armor){
+      const ornate=armor.grade!=='일반';
+      poly(ctx,[[-8,-22],[5,-22],[8,-18],[4,-12],[5,-7],[-6,-8],[-6,-16],[-10,-18]],ornate?'#b17c38':'#846444');
+      for(const row of [-19,-16,-12])rect(ctx,-5,row,10,2,ornate?'#f6d78c':'#c09a64');
+    }
     const rare=weapon.grade==='희귀' || weapon.grade==='영웅', bow=weapon.kind==='bow';
     ctx.save();
     if(rare){
@@ -290,9 +296,6 @@
         poly(ctx,[[5,-23],[13,-25],[20,-22],[18,-12],[12,-7],[6,-12]],rare?'#357f97':'#3f6477');
         poly(ctx,[[8,-21],[13,-23],[17,-21],[15,-13],[12,-10],[9,-14]],rare?'#90ecff':'#83b8c3');
         line(ctx,12,-20,12,-12,'#e4f3dc',1);
-      }else if(weapon.kind==='armor'){
-        poly(ctx,[[-8,-22],[5,-22],[8,-18],[4,-12],[5,-7],[-6,-8],[-6,-16],[-10,-18]],rare?'#b17c38':'#846444');
-        for(const row of [-19,-16,-12])rect(ctx,-5,row,10,2,rare?'#f6d78c':'#c09a64');
       }else if(weapon.kind==='sword'){
         ctx.translate(7+3*reach+(pose?.extend ?? 0),-15-(pose?.raise ?? 0));ctx.rotate(pose?.bladeAngle ?? reach*.85);
         line(ctx,-2,4,2,-2,'#5e4a39',2);
