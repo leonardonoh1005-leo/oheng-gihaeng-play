@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#eeeadf">
 <title>오행기행 · 청죽림 전투</title>
-<link rel="stylesheet" href="style.css?v=field-hud-1">
+<link rel="stylesheet" href="style.css?v=pack-tooltip-1">
 <script defer src="locale.js?v=attack-power-1"></script>
 <script defer src="landscape.js?v=field-hud-1"></script>
-<script defer src="game.js?v=attack-power-1"></script>
+<script defer src="game.js?v=pack-tooltip-1"></script>
 </head>
 <body>
 <svg class="element-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -101,6 +101,7 @@
 <div class="dialoghead language-header"><h2 id="inventoryTitle">인벤토리</h2><button class="outline" data-language-toggle type="button" lang="en">EN</button></div><p id="inventoryContext"></p>
 <section class="loadout"><h3>장착 장비</h3><div class="equipment" id="equipmentSlots"></div></section>
 <section class="pack"><h3>보유 아이템</h3><ul id="bagItems"></ul></section>
+<div id="itemTooltip" role="tooltip" hidden></div>
 <div id="itemInspection"></div>
 <section id="comparison" hidden aria-labelledby="compareTitle">
 <h3 id="compareTitle"></h3>

@@ -834,3 +834,13 @@ button.path-arrow{
 @media(min-width:701px) and (min-height:521px){
   .field .desk .moves button>.game-sprite{width:42px;height:42px}
 }
+
+#itemTooltip:not([hidden]){
+  position:fixed;z-index:5;pointer-events:none;width:max-content;max-width:min(260px,calc(100vw - 12px));
+  padding:9px 12px;color:#efe5c9;background:#172b24;border:1px solid var(--rim,#b79d6c);
+  box-shadow:0 3px 12px #08160fc9,inset 0 0 0 2px #304437;border-radius:5px;
+  font:600 13px/1.45 system-ui
+}
+#itemTooltip strong{display:block;color:#ffe3ae;font-family:var(--serif)}
+#inventory #itemTooltip p{margin:4px 0 0;padding-top:3px;border-top:1px solid #526450;color:#d7dfcb;font-size:12px}
+#itemTooltip .element-icon,#itemInspection .element-icon{color:var(--light-icon)}

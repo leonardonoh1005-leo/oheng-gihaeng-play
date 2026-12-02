@@ -434,6 +434,58 @@
     return '<span aria-hidden="true" class="game-sprite sprite-'+kind+'"></span>';
   }
   let inventoryOwner, inspectedItem, comparing=null, absorptionResult=null;
+  function basicGearAttack(id,item){
+    return growthStats(id).attack+item.bonus+(item.kind==='spear'?1:0);
+  }
+  function gearProfile(id,item){
+    const element=weaponElements[item.kind];
+    return elementIcon(element)+elements[element][1]+' · '+t(elementRoles[element])+' · Lv.'+item.level+
+      '<br>'+party[id].name+' · '+t('기본 공격력')+' '+basicGearAttack(id,item)+
+      ' ('+(isEnglish?'Gear bonus':'장비 보너스')+' +'+item.bonus+')';
+  }
+  const itemTip=$('itemTooltip');
+  let tipAnchor=null;
+  function hideItemTip(){
+    if(tipAnchor)tipAnchor.removeAttribute('aria-describedby');
+    tipAnchor=null;
+    itemTip.hidden=true;
+  }
+  function showItemTip(card){
+    if(!inventory.open || tipAnchor===card)return;
+    hideItemTip();
+    const id=card.dataset.owner || inventoryOwner;
+    const item=items[card.dataset.item || s.equipped[id]];
+    itemTip.dataset.grade=item.grade || '';
+    const profile=item.kind?gearProfile(id,item):(isEnglish?'Consumable':'소모품');
+    itemTip.innerHTML='<strong>'+itemName(item)+'</strong><div>'+profile+'</div><p>'+itemEffect(item)+'</p>';
+    itemTip.hidden=false;
+    const r=card.getBoundingClientRect(), box=itemTip.getBoundingClientRect(), gap=6;
+    const x=Math.max(gap,Math.min(r.left+(r.width-box.width)/2,innerWidth-box.width-gap));
+    const above=r.top-box.height-gap;
+    const y=above>=gap?above:Math.max(gap,Math.min(r.bottom+gap,innerHeight-box.height-gap));
+    itemTip.style.left=x+'px';
+    itemTip.style.top=y+'px';
+    tipAnchor=card;
+    card.setAttribute('aria-describedby',itemTip.id);
+  }
+  const inventoryCard='button[data-item],button[data-owner]';
+  inventory.addEventListener('pointerover',e=>{
+    const card=e.target.closest(inventoryCard);
+    if(card && e.pointerType!=='touch')showItemTip(card);
+  });
+  inventory.addEventListener('pointerout',e=>{
+    if(tipAnchor?.contains(e.target) && !tipAnchor.contains(e.relatedTarget))hideItemTip();
+  });
+  inventory.addEventListener('focusin',e=>{
+    if(e.target.matches(inventoryCard) && e.target.matches(':focus-visible'))showItemTip(e.target);
+  });
+  inventory.addEventListener('focusout',e=>{if(e.target===tipAnchor)hideItemTip();});
+  inventory.addEventListener('keydown',e=>{
+    if(e.key==='Escape' && tipAnchor){e.preventDefault();hideItemTip();}
+  });
+  inventory.addEventListener('scroll',hideItemTip);
+  inventory.addEventListener('close',hideItemTip);
+  window.addEventListener('resize',hideItemTip);
   function openInventory(){
     inventoryOwner=s.actor;
     inspectedItem=s.equipped[inventoryOwner];
@@ -443,6 +495,7 @@
     inventory.showModal();
   }
   function renderInventory(absorbOwner=$('absorbMember').value){
+    hideItemTip();
     $('inventoryContext').textContent=s.preparing
       ?encounters[s.stage].area+' · '+encounters[s.stage].foe+' ('+elements[encounters[s.stage].element][1]+t(') 전투에 사용할 장비를 장착하세요.')
       :t('전투 중에는 장착한 장비가 고정됩니다.');
@@ -475,7 +528,7 @@
         (item.kind?elementIcon(weaponElements[item.kind])+moveLabels[item.kind]:item.name)+'</span><small>'+
         (item.kind?t(item.grade)+' · Lv.'+item.level:(isEnglish?'Consumable':'소모품'))+'</small>';
       if(owners.length){
-        const worn=document.createElement('span');worn.className='worn';worn.textContent='✓';worn.title=ownership;
+        const worn=document.createElement('span');worn.className='worn';worn.textContent='✓';
         card.querySelector('.item-art').append(worn);
       }
       row.append(card);return row;
@@ -487,7 +540,7 @@
       const item=items[inspectedItem], owners=roster.filter(id=>s.equipped[id]===inspectedItem);
       inspection.dataset.grade=item.grade || '';
       inspection.innerHTML=sprite(item.kind || 'token')+'<div><strong>'+itemName(item)+'</strong><p>'+itemEffect(item)+'</p><small>'+
-        (item.bonus?t('공격력 +')+item.bonus+' · ':'')+(owners.length?t('현재 장착')+' · '+owners.map(id=>party[id].name).join(', '):'')+'</small></div>';
+        (item.kind?gearProfile(inventoryOwner,item):'')+(owners.length?'<br>'+t('현재 장착')+' · '+owners.map(id=>party[id].name).join(', '):'')+'</small></div>';
     }
     renderAbsorption();
   }
@@ -545,10 +598,11 @@
   function renderComparison(id,key){
     const current=items[s.equipped[id]], candidate=items[key];
     $('compareTitle').textContent=party[id].name+t('의 장비 비교');
-    const basic=item=>growthStats(id).attack+item.bonus+(item.kind==='spear'?1:0);
+    const basic=item=>basicGearAttack(id,item);
     const delta=basic(candidate)-basic(current);
     const rows=[
       [t('장비'),itemName(current),itemName(candidate)],
+      [isEnglish?'Element':'오행',elements[weaponElements[current.kind]][1],elements[weaponElements[candidate.kind]][1]],
       [t('역할'),t(elementRoles[weaponElements[current.kind]]),t(elementRoles[weaponElements[candidate.kind]])],
       [t('기본 공격력'),basic(current),basic(candidate)+(delta?' ('+(delta>0?'+':'')+delta+')':'')],
       [t('효과'),itemEffect(current),itemEffect(candidate)]
