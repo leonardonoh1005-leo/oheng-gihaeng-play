@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#eeeadf">
 <title>오행기행 · 청죽림 전투</title>
-<link rel="stylesheet" href="style.css?v=party-sheet-1">
+<link rel="stylesheet" href="style.css?v=gear-drag-1">
 <script defer src="locale.js?v=party-sheet-1"></script>
 <script defer src="landscape.js?v=field-hud-1"></script>
-<script defer src="game.js?v=party-sheet-1"></script>
+<script defer src="game.js?v=gear-drag-1"></script>
 </head>
 <body>
 <svg class="element-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -22,7 +22,7 @@
 <main class="game-shell" aria-label="오행기행 전투">
 <header class="game-header">
   <div class="game-title"><span class="seal" aria-hidden="true">五</span><div><div class="eyebrow" id="chapter"></div><h1 id="location"></h1></div></div>
-  <nav class="battle-tools" aria-label="전투 메뉴"><button id="battleDetails" type="button" aria-haspopup="dialog">전투 정보</button><button id="profileButton" type="button" aria-label="캐릭터 정보" aria-haspopup="dialog">인물</button><button id="bagButton" type="button">가방</button><button id="guide" type="button">도감</button><button id="battleLanguage" data-language-toggle type="button" lang="en">English</button></nav>
+  <nav class="battle-tools" aria-label="전투 메뉴"><button id="battleDetails" type="button" aria-haspopup="dialog">전투 정보</button><button id="bagButton" type="button">가방</button><button id="guide" type="button">도감</button><button id="battleLanguage" data-language-toggle type="button" lang="en">English</button></nav>
 </header>
 <section class="field" aria-label="전장">
 <canvas id="terrain" aria-hidden="true"></canvas>
@@ -97,20 +97,18 @@
 <p id="intentDetail"></p><p id="incomingPreview"></p><p id="chain"></p><p class="sub" id="slotHint"></p>
 <section class="log"><h2>전투 기록</h2><ol id="log"></ol></section>
 </dialog>
-<dialog id="profile" aria-labelledby="profileTitle">
-<div class="dialoghead language-header"><h2 id="profileTitle">캐릭터 정보</h2><button class="outline" data-language-toggle type="button" lang="en">EN</button><form method="dialog"><button class="close">닫기</button></form></div>
-<div id="profileRoster" role="group" aria-label="일행"></div>
-<div class="profile-identity"><h3 id="profileName"></h3><span id="profileClass"></span></div>
-<div class="profile-xp"><label for="profileXP">경험치</label><progress id="profileXP"></progress><span id="profileXPText"></span></div>
-<h3 class="profile-heading">장착 슬롯</h3>
-<div class="profile-gear"><div class="profile-portrait"><canvas id="profilePortrait" width="46" height="48" aria-hidden="true"></canvas></div><div id="profileSlots"></div></div>
-<h3 class="profile-heading">기본 능력치</h3>
-<dl id="profileStats"></dl><p id="profilePoints"></p>
-</dialog>
 <dialog id="inventory" aria-labelledby="inventoryTitle">
-<div class="dialoghead language-header"><h2 id="inventoryTitle">인벤토리</h2><button id="inventoryProfile" type="button" class="outline" aria-haspopup="dialog">캐릭터 정보</button><button class="outline" data-language-toggle type="button" lang="en">EN</button></div><p id="inventoryContext"></p>
-<section class="loadout"><h3>장착 장비</h3><div class="equipment" id="equipmentSlots"></div></section>
+<div class="dialoghead language-header"><h2 id="inventoryTitle">인벤토리</h2><button class="outline" data-language-toggle type="button" lang="en">EN</button></div>
+<section id="profile" aria-label="캐릭터 정보">
+<div id="profileRoster" role="group" aria-label="일행"></div>
+<div class="profile-summary"><div><div class="profile-identity"><h3 id="profileName"></h3><span id="profileClass"></span></div>
+<div class="profile-xp"><label for="profileXP">경험치</label><progress id="profileXP"></progress><span id="profileXPText"></span></div></div>
+<div><dl id="profileStats" aria-label="기본 능력치"></dl><p id="profilePoints"></p></div></div>
+<div class="profile-gear" role="group" aria-label="장착 슬롯"><div class="profile-portrait"><canvas id="profilePortrait" width="46" height="48" aria-hidden="true"></canvas></div><div id="profileSlots"></div></div>
+</section>
+<p id="inventoryContext"></p>
 <section class="pack"><h3>보유 아이템</h3><ul id="bagItems"></ul></section>
+<div id="dragGear" hidden aria-hidden="true"></div>
 <div id="itemTooltip" role="tooltip" hidden></div>
 <div id="itemInspection"></div>
 <section id="comparison" hidden aria-labelledby="compareTitle">
