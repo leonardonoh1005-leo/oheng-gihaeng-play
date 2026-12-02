@@ -1,6 +1,62 @@
 (() => {
   'use strict';
-  const {t,isEnglish,initialElement}=window.gameLocale;
+  const {translate,initialElement}=window.gameLocale;
+  function labelsFor(lang){
+    const t=source=>translate(source,lang);
+    const elements = {
+      wood: ['木',t('목'),'#386448','#ebefe0'], fire: ['火',t('화'),'#a34532','#f7e8d9'],
+      earth: ['土',t('토'),'#816125','#f3ebce'], metal: ['金',t('금'),'#566172','#e8eaed'],
+      water: ['水',t('수'),'#356879','#e3edef']
+    };
+    const encounters = [
+      {stop:t('길목'),area:t('청죽림의 길목'),foe:t('산길 늑대'),element:'metal',hp:16,xp:12,attacks:[[t('발톱 할퀴기'),2],[t('도약 물기'),3]]},
+      {stop:t('돌문'),recruit:'yeon',area:t('돌문 고갯길'),foe:t('석갑수'),element:'earth',hp:46,xp:20,attacks:[[t('돌주먹'),6],[t('내려찍기'),10],[t('몸통 박치기'),5]]},
+      {stop:t('녹음'),recruit:'sorin',area:t('녹음 숲길'),foe:t('가시뿔 사슴'),element:'wood',hp:60,xp:24,attacks:[[t('앞발 차기'),7],[t('가시뿔 돌진'),11],[t('가지 휘두르기'),8]]},
+      {stop:t('월담'),recruit:'dam',area:t('월담 여울'),foe:t('월담 이무기'),element:'water',hp:76,xp:28,attacks:[[t('물결 치기'),8],[t('꼬리 후려치기'),10],[t('급류 물어뜯기'),12]]},
+      {stop:t('봉화'),recruit:'jin',area:t('봉화대 정상'),foe:t('적염호'),element:'fire',boss:true,hp:106,xp:36,attacks:[[t('잿불 발톱'),9],[t('화염 송곳니'),12],[t('불길 도약'),14]],solo:[t('홍련 포효'),13]}
+    ];
+    const moveLabels = {bow:t('목 활'),spear:t('화 창'),sword:t('금 검'),shield:t('수 방패'),armor:t('토 갑옷'),guard:t('방어'),cover:t('엄호')};
+    const jobs={
+      warrior:{action:'attack',weapon:'spear',name:t('화창무사'),skill:t('염화돌진'),motion:'flameRush',effect:t('화 창 전용. 화 패 없이도 불꽃 찌르기를 쓰며 기본 위력 +4. 덩굴이 있으면 점화합니다.')},
+      mystic:{name:t('화령술사'),skill:t('목화축기'),motion:'gatherQi',effect:t('무기 제한 없음. 주인공의 내공을 최대 10 회복하고 다음 공방의 첫 패에 목 기운을 남깁니다.')},
+      archer:{action:'attack',weapon:'bow',name:t('신궁'),skill:t('관통시'),motion:'pierce',effect:t('목 활 전용. 기본 위력에 6을 더해 전투 위력으로 강화한 화살을 쏩니다. 목 패가 있으면 덩굴도 겁니다.')},
+      warden:{name:t('수호의선'),skill:t('호생술'),motion:'healingFlow',effect:t('회복력만큼 주인공을 치료합니다. 자신이 주인공이거나 주인공이 쓰러졌다면 자신을 치료합니다. 주인공이 단독 공격 표적이면 엄호합니다.')},
+      tideMedic:{name:t('청류의선'),skill:t('청류치유'),action:'guard',aid:true,motion:'spring',effect:t('방어하며 생존 일행 중 체력 비율이 가장 낮은 한 명에게 자신의 방어 회복량과 회복력을 합쳐 전합니다.')},
+      waveGuard:{name:t('현파위사'),skill:t('수막방진'),action:'guard',weapon:'shield',extraBlock:5,extraHeal:3,motion:'waterWall',effect:t('수 방패 전용. 방어량 +5, 자신의 회복량 +3. 이번 턴의 단독 공격에도 방어량이 유지됩니다.')},
+      stoneGuard:{name:t('반석장군'),skill:t('반석진'),action:'guard',weapon:'armor',extraBlock:9,motion:'stoneWall',effect:t('토 갑옷 전용. 방어량 +9. 이번 턴의 단독 공격에도 방어량이 유지됩니다.')},
+      earthWarden:{name:t('지맥수호자'),skill:t('지맥엄호'),action:'guard',extraBlock:3,intercept:true,motion:'earthRing',effect:t('방어량 +3. 동료가 단독 공격의 표적이고 엄호자가 없으면 이번 턴에 대신 맞습니다.')},
+      ironDuelist:{name:t('철위검사'),skill:t('철위검격'),action:'attack',weapon:'sword',slash:5,parry:4,motion:'silverArc',effect:t('금 검 전용. 금 패 없이도 강철 베기. 기본 위력 +5, 이번 공방에 받는 피해를 최대 4 막습니다.')},
+      moonBlade:{name:t('월영검객'),skill:t('낙월참'),action:'attack',weapon:'sword',slash:3,finishBonus:7,motion:'moonCut',effect:t('금 검 전용. 금 패 없이도 강철 베기. 기본 위력 +3, 적 체력이 절반 이하면 추가로 +7.')}
+    };
+    const characters={
+      hero:{name:t('미르'),cover:t('호위패'),perLevel:{maxHp:4,attack:2,defense:1,healing:1}},
+      yeon:{name:t('연'),cover:t('호위술'),perLevel:{maxHp:3,attack:1,defense:2,healing:2}},
+      sorin:{name:t('소린'),wound:8,perLevel:{maxHp:3,attack:1,defense:1,healing:2}},
+      dam:{name:t('담'),wound:8,perLevel:{maxHp:4,attack:1,defense:2,healing:1}},
+      jin:{name:t('진'),perLevel:{maxHp:3,attack:2,defense:1,healing:1}}
+    };
+    const statLabels={maxHp:t('최대 체력'),attack:t('공격력'),defense:t('방어력'),healing:t('회복력')};
+    return {elements,encounters,moveLabels,jobs,characters,statLabels};
+  }
+  const catalogs={ko:labelsFor('ko'),en:labelsFor('en')};
+  let language,isEnglish,elements,encounters,moveLabels,jobs,characters,statLabels;
+  function useCatalog(lang){
+    language=lang;
+    isEnglish=lang==='en';
+    ({elements,encounters,moveLabels,jobs,characters,statLabels}=catalogs[lang]);
+  }
+  useCatalog(document.documentElement.lang);
+  const t=source=>translate(source,language);
+  // Capture read-only descriptions before a hit changes HP, targets or inventory.
+  function inBothLanguages(describe){
+    const active=language;
+    try{
+      useCatalog('ko');
+      const ko=describe();
+      useCatalog('en');
+      return {ko,en:describe()};
+    }finally{useCatalog(active);}
+  }
   function elementIcon(key){
     return '<svg class="element-icon '+key+'" aria-hidden="true" focusable="false"><use href="#icon-'+key+'"></use></svg>';
   }
@@ -46,11 +102,6 @@
   }
   compactBoard.addEventListener('change',placeAffinityPanel);
   placeAffinityPanel();
-  const elements = {
-    wood: ['木',t('목'),'#386448','#ebefe0'], fire: ['火',t('화'),'#a34532','#f7e8d9'],
-    earth: ['土',t('토'),'#816125','#f3ebce'], metal: ['金',t('금'),'#566172','#e8eaed'],
-    water: ['水',t('수'),'#356879','#e3edef']
-  };
   const keys = Object.keys(elements);
   const feeds = {wood:'fire', fire:'earth', earth:'metal', metal:'water', water:'wood'};
   const checks = {wood:'earth', earth:'water', water:'fire', fire:'metal', metal:'wood'};
@@ -88,34 +139,7 @@
       mark.setAttribute('aria-label',isEnglish?'Tile '+(i+1)+' to tile '+(i+2)+', '+relation.description:(i+1)+'번에서 '+(i+2)+'번 칸으로, '+relation.description);
     });
   }
-  const encounters = [
-    {stop:t('길목'),area:t('청죽림의 길목'),foe:t('산길 늑대'),element:'metal',hp:16,xp:12,attacks:[[t('발톱 할퀴기'),2],[t('도약 물기'),3]]},
-    {stop:t('돌문'),recruit:'yeon',area:t('돌문 고갯길'),foe:t('석갑수'),element:'earth',hp:46,xp:20,attacks:[[t('돌주먹'),6],[t('내려찍기'),10],[t('몸통 박치기'),5]]},
-    {stop:t('녹음'),recruit:'sorin',area:t('녹음 숲길'),foe:t('가시뿔 사슴'),element:'wood',hp:60,xp:24,attacks:[[t('앞발 차기'),7],[t('가시뿔 돌진'),11],[t('가지 휘두르기'),8]]},
-    {stop:t('월담'),recruit:'dam',area:t('월담 여울'),foe:t('월담 이무기'),element:'water',hp:76,xp:28,attacks:[[t('물결 치기'),8],[t('꼬리 후려치기'),10],[t('급류 물어뜯기'),12]]},
-    {stop:t('봉화'),recruit:'jin',area:t('봉화대 정상'),foe:t('적염호'),element:'fire',boss:true,hp:106,xp:36,attacks:[[t('잿불 발톱'),9],[t('화염 송곳니'),12],[t('불길 도약'),14]],solo:[t('홍련 포효'),13]}
-  ];
-  const moveLabels = {bow:t('목 활'),spear:t('화 창'),sword:t('금 검'),shield:t('수 방패'),armor:t('토 갑옷'),guard:t('방어'),cover:t('엄호')};
   const promotionLevel=10;
-  const jobs={
-    warrior:{action:'attack',weapon:'spear',name:t('화창무사'),skill:t('염화돌진'),motion:'flameRush',effect:t('화 창 전용. 화 패 없이도 불꽃 찌르기를 쓰며 기본 위력 +4. 덩굴이 있으면 점화합니다.')},
-    mystic:{name:t('화령술사'),skill:t('목화축기'),motion:'gatherQi',effect:t('무기 제한 없음. 주인공의 내공을 최대 10 회복하고 다음 공방의 첫 패에 목 기운을 남깁니다.')},
-    archer:{action:'attack',weapon:'bow',name:t('신궁'),skill:t('관통시'),motion:'pierce',effect:t('목 활 전용. 기본 위력에 6을 더해 전투 위력으로 강화한 화살을 쏩니다. 목 패가 있으면 덩굴도 겁니다.')},
-    warden:{name:t('수호의선'),skill:t('호생술'),motion:'healingFlow',effect:t('회복력만큼 주인공을 치료합니다. 자신이 주인공이거나 주인공이 쓰러졌다면 자신을 치료합니다. 주인공이 단독 공격 표적이면 엄호합니다.')},
-    tideMedic:{name:t('청류의선'),skill:t('청류치유'),action:'guard',aid:true,motion:'spring',effect:t('방어하며 생존 일행 중 체력 비율이 가장 낮은 한 명에게 자신의 방어 회복량과 회복력을 합쳐 전합니다.')},
-    waveGuard:{name:t('현파위사'),skill:t('수막방진'),action:'guard',weapon:'shield',extraBlock:5,extraHeal:3,motion:'waterWall',effect:t('수 방패 전용. 방어량 +5, 자신의 회복량 +3. 이번 턴의 단독 공격에도 방어량이 유지됩니다.')},
-    stoneGuard:{name:t('반석장군'),skill:t('반석진'),action:'guard',weapon:'armor',extraBlock:9,motion:'stoneWall',effect:t('토 갑옷 전용. 방어량 +9. 이번 턴의 단독 공격에도 방어량이 유지됩니다.')},
-    earthWarden:{name:t('지맥수호자'),skill:t('지맥엄호'),action:'guard',extraBlock:3,intercept:true,motion:'earthRing',effect:t('방어량 +3. 동료가 단독 공격의 표적이고 엄호자가 없으면 이번 턴에 대신 맞습니다.')},
-    ironDuelist:{name:t('철위검사'),skill:t('철위검격'),action:'attack',weapon:'sword',slash:5,parry:4,motion:'silverArc',effect:t('금 검 전용. 금 패 없이도 강철 베기. 기본 위력 +5, 이번 공방에 받는 피해를 최대 4 막습니다.')},
-    moonBlade:{name:t('월영검객'),skill:t('낙월참'),action:'attack',weapon:'sword',slash:3,finishBonus:7,motion:'moonCut',effect:t('금 검 전용. 금 패 없이도 강철 베기. 기본 위력 +3, 적 체력이 절반 이하면 추가로 +7.')}
-  };
-  const characters={
-    hero:{name:t('미르'),cover:t('호위패'),perLevel:{maxHp:4,attack:2,defense:1,healing:1}},
-    yeon:{name:t('연'),cover:t('호위술'),perLevel:{maxHp:3,attack:1,defense:2,healing:2}},
-    sorin:{name:t('소린'),wound:8,perLevel:{maxHp:3,attack:1,defense:1,healing:2}},
-    dam:{name:t('담'),wound:8,perLevel:{maxHp:4,attack:1,defense:2,healing:1}},
-    jin:{name:t('진'),perLevel:{maxHp:3,attack:2,defense:1,healing:1}}
-  };
   const paths={
     wood:{gear:'bow',jobs:['archer','warden']},fire:{gear:'spear',jobs:['warrior','mystic']},
     earth:{gear:'armor',jobs:['stoneGuard','earthWarden']},metal:{gear:'sword',jobs:['ironDuelist','moonBlade']},
@@ -123,7 +147,8 @@
   };
   let party={};
   function createMember(id,element){
-    return {...characters[id],...paths[element],element};
+    return {...paths[element],element,perLevel:characters[id].perLevel,wound:characters[id].wound,
+      get name(){return characters[id].name;},get cover(){return characters[id].cover;}};
   }
   const weaponElements = {bow:'wood',spear:'fire',sword:'metal',shield:'water',armor:'earth'};
   const elementRoles = {wood:'공격',fire:'공격',metal:'공격',water:'수비',earth:'수비'};
@@ -146,7 +171,7 @@
     rareShield:{kind:'shield',grade:'희귀',bonus:0,guardHeal:4},
     armor:{kind:'armor',grade:'일반',bonus:0,guardBlock:3},
     rareArmor:{kind:'armor',grade:'희귀',bonus:0,guardBlock:5},
-    token:{name:t('호위패'),description:t('소모품 · 미르가 엄호할 때 1개 소모합니다.')}
+    token:{get name(){return t('호위패');},get description(){return t('소모품 · 미르가 엄호할 때 1개 소모합니다.');}}
   };
   const dropKeys=Object.keys(items).filter(key=>items[key].kind);
   const absorptionCost=2;
@@ -222,7 +247,12 @@
   function pick(){return keys[Math.floor(Math.random()*keys.length)];}
   function heroCanReroll(){return s.hp[s.protagonist]>0 && s.heroQi>=10;}
   function describeHand(){return s.hand.map(k=>elements[k][1]).join(' · ');}
-  function log(message){s.history.unshift(message);s.history.length=Math.min(s.history.length,25);}
+  function log(describe){
+    const entry=inBothLanguages(describe);
+    s.history.unshift(entry);
+    s.history.length=Math.min(s.history.length,25);
+    return entry[language];
+  }
   function deal(){
     // Script the opening lesson. Subsequent draws and all rerolls are independent.
     if(s.stage===0 && s.exchange===1)s.hand=['water','wood','wood'];
@@ -236,7 +266,6 @@
   const pointsPerLevel=2;
   const pointValue={maxHp:3,attack:1,defense:1,healing:1};
   const baseStats={maxHp:24,attack:4,defense:4,healing:4};
-  const statLabels={maxHp:t('최대 체력'),attack:t('공격력'),defense:t('방어력'),healing:t('회복력')};
   function nextLevelXP(level){return level*10;}
   function memberLabel(id){return 'Lv.'+s.growth[id].level+' '+party[id].name+' ('+elements[party[id].element][1]+')';}
   function growthStats(id){
@@ -258,15 +287,13 @@
         growth.level++;
       }
       const after=growthStats(id);
-      let line=memberLabel(id)+t(' · 경험치 +')+earned;
       if(after.level>before.level){
         growth.points+=(after.level-before.level)*pointsPerLevel;
         s.hp[id]+=after.maxHp-before.maxHp;
-        line+=t(' · 레벨 ')+before.level+' → '+growth.level;
         levelUps.push({id,before,after});
       }
-      log(line);
-      rewards.push(line);
+      rewards.push(log(()=>memberLabel(id)+t(' · 경험치 +')+earned+
+        (after.level>before.level?t(' · 레벨 ')+before.level+' → '+after.level:'')));
     }
     return {rewards,levelUps};
   }
@@ -353,10 +380,10 @@
     const protagonist='hero';
     party={[protagonist]:createMember(protagonist,element)};
     $('effect').textContent='';
-    s={protagonist,job:{},stage:0,round:1,exchange:1,markedTarget:null,coverer:null,bag:{bow:1,spear:1,sword:1,shield:1,armor:1,token:1},equipped:{[protagonist]:party[protagonist].gear},yeonCoverUses:1,roundGuard:{},acted:new Set(),hp:{[protagonist]:baseStats.maxHp},heroQi:30,enemy:encounters[0].hp,vines:0,move:'attack',actor:protagonist,phase:'',outcome:'',history:[]};
+    s={protagonist,job:{},stage:0,round:1,exchange:1,markedTarget:null,coverer:null,bag:{bow:1,spear:1,sword:1,shield:1,armor:1,token:1},equipped:{[protagonist]:party[protagonist].gear},yeonCoverUses:1,roundGuard:{},acted:new Set(),hp:{[protagonist]:baseStats.maxHp},heroQi:30,enemy:encounters[0].hp,vines:0,move:'attack',actor:protagonist,phase:null,outcome:'',history:[]};
     s.growth={[protagonist]:newGrowth(1)};
     refreshRoster();
-    log(t('홀로 청죽림에 들어섰다. ')+party[protagonist].name+' · '+elements[element][1]+t(' 기운'));
+    log(()=>t('홀로 청죽림에 들어섰다. ')+party[protagonist].name+' · '+elements[element][1]+t(' 기운'));
     prepareBattle();
   }
   function nextStage(){
@@ -366,7 +393,7 @@
     for(const id of Object.keys(s.hp)){
       if(s.hp[id]>0)s.hp[id]=Math.min(growthStats(id).maxHp,s.hp[id]+8);
     }
-    log(enc.area+t(' 도착 · ')+enc.foe+t(' 출현. 살아 있는 일행은 각자 체력을 최대 8 회복했다.'));
+    log(()=>encounters[s.stage].area+t(' 도착 · ')+encounters[s.stage].foe+t(' 출현. 살아 있는 일행은 각자 체력을 최대 8 회복했다.'));
     const recruit=enc.recruit;
     const ally=createMember(recruit,pick());
     party[recruit]=ally;
@@ -376,7 +403,7 @@
     s.bag[ally.gear]=(s.bag[ally.gear] ?? 0)+1;
     s.actor=recruit;
     s.move=elementRoles[ally.element]==='공격'?'attack':'guard';
-    log(ally.name+t(' 합류 · ')+elements[ally.element][1]+t(' 기운 · ')+moveLabels[ally.gear]);
+    log(()=>ally.name+t(' 합류 · ')+elements[ally.element][1]+t(' 기운 · ')+moveLabels[ally.gear]);
     showArrival(recruit);
   }
   function showArrival(id){
@@ -478,9 +505,7 @@
     s.bag[key]--;
     s.bag[nextKey]=(s.bag[nextKey] ?? 0)+1;
     s.equipped[id]=nextKey;
-    const message=party[id].name+' · '+itemName(next)+(weapon.grade!==next.grade?t(' 승급'):t(' 성장'));
-    $('absorbResult').textContent=message;
-    log(message);
+    $('absorbResult').textContent=log(()=>party[id].name+' · '+itemName(next)+(weapon.grade!==next.grade?t(' 승급'):t(' 성장')));
     renderInventory();render();
   }
   function compareWeapon(id,key){
@@ -688,9 +713,15 @@
     mark.title=action.targetRelation.description;
     $('damageResult').textContent=t('피해 ')+action.beforeAffinity+' → '+action.damage;
   }
-  function render(committed){
+  function render(){
     const hand=evaluateHand(s.hand);
-    const enc=encounters[s.stage],f=committed ?? forecast(hand);
+    const enc=encounters[s.stage],step=s.phase;
+    const f=step?step.forecasts[language]:forecast(hand);
+    const phaseText=step?step.label[language]:'';
+    if(step){
+      $('effect').textContent=(step.detail ?? step.label)[language];
+      $('live').textContent=phaseText+(step.detail?' · '+step.detail[language]:'');
+    }
     $('chapter').textContent=t('제1장 · 청죽림　')+(s.stage+1)+' / '+encounters.length+t('단계')+(enc.boss?t(' · 최종 보스전'):'');
     $('chapter').dataset.short=(s.stage+1)+' / '+encounters.length+(enc.boss?' · '+(isEnglish?'Boss':'보스'):'');
     $('location').textContent=enc.area;
@@ -716,8 +747,8 @@
     $('turn').textContent=turnLabel();$('status').textContent=s.vines?(isEnglish?'Entangled · '+exchanges(s.vines)+' left':'덩굴 · '+s.vines+'공방 남음'):'';
     const [name,power]=attack();
     $('intentLabel').textContent=s.phase?t('현재 행동'):t('적의 기척');
-    $('intent').textContent=s.phase || (s.outcome?t('전투 종료'):enc.foe+' · '+name+t(' 준비 (기본 피해 ')+power+')');
-    $('intent').dataset.short=s.phase || (s.outcome?t('전투 종료'):name+' · '+t('피해 ')+power);
+    $('intent').textContent=phaseText || (s.outcome?t('전투 종료'):enc.foe+' · '+name+t(' 준비 (기본 피해 ')+power+')');
+    $('intent').dataset.short=phaseText || (s.outcome?t('전투 종료'):name+' · '+t('피해 ')+power);
     const defender=party[s.actor];
     $('incomingPreview').textContent=inputLocked()?'':enc.foe+'('+elements[enc.element][1]+') → '+defender.name+'('+elements[defender.element][1]+') · '+f.incomingMatch.label+' ×'+f.incomingMatch.factor+' · '+(f.interrupted?t('선제 처치로 받을 피해 0'):t('상성 적용 ')+f.incoming+(f.block?t(' − 방어 ')+f.blocked:'')+t(' → 받을 피해 ')+f.received);
     const marked=s.markedTarget;
@@ -805,8 +836,8 @@
     $('battleDetails').dataset.growth=Boolean(growth.points || canPromote(s.actor));
     $('battleDetails').setAttribute('aria-label',growth.points || canPromote(s.actor)?t('전투 정보 · 성장 가능'):t('전투 정보'));
     $('bagButton').disabled=inputLocked();
-    $('act').textContent=s.phase || f.title+t(' 사용 · 가할 피해 ')+f.damage+t(' / 받을 피해 ')+f.received+(f.heal?' · '+(f.healTarget===s.actor?'':party[f.healTarget].name+' ')+t('회복 +')+f.heal:'');
-    $('log').replaceChildren(...s.history.map(msg=>{const li=document.createElement('li');li.textContent=msg;return li;}));
+    $('act').textContent=phaseText || f.title+t(' 사용 · 가할 피해 ')+f.damage+t(' / 받을 피해 ')+f.received+(f.heal?' · '+(f.healTarget===s.actor?'':party[f.healTarget].name+' ')+t('회복 +')+f.heal:'');
+    $('log').replaceChildren(...s.history.map(msg=>{const li=document.createElement('li');li.textContent=msg[language];return li;}));
     const selected=s.preparing || s.outcome || s.soloTarget?null:s.actor;
     window.battleArt.set(s.stage,s.vines,Object.fromEntries(Object.entries(s.equipped).map(([id,key])=>[id,items[key]])),s.hp,soloNotice?marked:null,s.job,selected);
   }
@@ -814,7 +845,8 @@
   function reroll(){
     if(inputLocked()||!heroCanReroll()||s.locks.every(Boolean))return;
     s.heroQi-=10;s.hand=s.hand.map((k,i)=>s.locks[i]?k:pick());
-    const message=party[s.protagonist].name+t(' 내공 10 소모 · ')+describeHand();log(message);$('live').textContent=message;render();
+    $('live').textContent=log(()=>party[s.protagonist].name+t(' 내공 10 소모 · ')+describeHand());
+    render();
     if(!matchMedia('(prefers-reduced-motion: reduce)').matches){
       slotButtons.forEach((btn,i)=>{
         if(!s.locks[i])btn.animate([{transform:'rotateX(78deg)',opacity:.3},{transform:'rotateX(0)',opacity:1}],{duration:200+i*65,easing:'ease-out'});
@@ -947,12 +979,12 @@
   const weaponDropRates={common:65,rare:15};
   function awardWeaponDrop(){
     const roll=Math.floor(Math.random()*100);
-    if(roll>=weaponDropRates.common+weaponDropRates.rare)return t('장비 전리품 없음');
+    if(roll>=weaponDropRates.common+weaponDropRates.rare)return log(()=>t('장비 전리품 없음'));
     const grade=roll<weaponDropRates.common?'일반':'희귀';
     const pool=dropKeys.filter(key=>items[key].grade===grade);
     const key=pool[Math.floor(Math.random()*pool.length)];
     s.bag[key]=(s.bag[key] ?? 0)+1;
-    return t('전리품 · ')+itemName(items[key])+t(' 1개 획득 (보유 ')+s.bag[key]+t('개)');
+    return log(()=>t('전리품 · ')+itemName(items[key])+t(' 1개 획득 (보유 ')+s.bag[key]+t('개)'));
   }
   function finish(outcome){
     if(s.outcome)return;
@@ -972,7 +1004,6 @@
     if(outcome!=='lose'){
       const loot=awardWeaponDrop();
       rewards.push(loot);
-      log(loot);
     }
     $('rewards').replaceChildren(...rewards.map(line=>{
       const row=document.createElement('li');row.textContent=line;return row;
@@ -984,37 +1015,37 @@
       result.showModal();
     }
   }
-  async function showStep(f,label,kind,impact,protectedActor=null){
-    s.phase=label;
-    const fx=$('effect');
-    fx.textContent=label;
-    fx.dataset.side=kind==='enemy'?'enemy':'ally';
-    $('live').textContent=label;
-    render(f);
+  async function showStep(forecasts,describeLabel,kind,impact,protectedActor=null){
+    const f=forecasts[language];
+    const step={forecasts,label:inBothLanguages(describeLabel),detail:null};
+    s.phase=step;
+    $('effect').dataset.side=kind==='enemy'?'enemy':'ally';
+    render();
     const skill=s.move==='skill' && jobs[s.job[s.actor]];
     const delay=skill && kind===skill.motion?skillImpactDelay:impactDelay;
     window.battleArt.strike(kind,s.soloTarget || s.actor,delay,protectedActor,f.healTarget,f.skillCover?s.markedTarget:null);
     await wait(delay);
-    const detail=impact();
-    fx.textContent=detail;
-    log(turnLabel()+' · '+label+' — '+detail);
-    $('live').textContent=label+' · '+detail;
-    render(f);
+    step.detail=impact();
+    log(()=>turnLabel()+' · '+step.label[language]+' — '+step.detail[language]);
+    render();
     await wait(afterImpactDelay);
   }
   async function act(){
     if(inputLocked()||!canAct(s.actor))return;
     if(s.move==='cover' && !canCover(s.actor))return;
     if(s.move==='skill' && !canUseSkill())return;
-    const f=forecast(evaluateHand(s.hand)), enc=encounters[s.stage];
-    const actor=party[s.actor].name;
+    const hand=evaluateHand(s.hand);
+    const forecasts=inBothLanguages(()=>forecast(hand));
+    const f=forecasts[language];
+    const title=()=>forecasts[language].title;
+    const actor=party[s.actor];
     const guarded=f.guarding;
-    if(f.traitLabel)log(turnLabel()+' · '+actor+' · '+f.traitLabel);
+    if(f.traitLabel)log(()=>turnLabel()+' · '+actor.name+' · '+forecasts[language].traitLabel);
     const hitEnemy=()=>{
       s.enemy=Math.max(0,s.enemy-f.damage);
       const match=f.damage!==f.beforeAffinity?f.targetRelation:null;
       window.battleArt.showDamage('enemy',f.damage,{match});
-      return enc.foe+t(' 피해 ')+f.damage;
+      return inBothLanguages(()=>encounters[s.stage].foe+t(' 피해 ')+f.damage);
     };
     const usingSkill=s.move==='skill';
     const skillMotion=usingSkill && jobs[s.job[s.actor]].motion;
@@ -1022,49 +1053,48 @@
     if(usingSkill)s.skillUsed[s.actor]=true;
     if(usingSkill && s.job[s.actor]==='warden'){
       if(f.skillCover)s.coverer=s.actor;
-      await showStep(f,f.title,skillMotion,()=>{
+      await showStep(forecasts,title,skillMotion,()=>{
         s.hp[f.healTarget]+=f.heal;
         window.battleArt.showHeal(f.healTarget,f.heal);
-        return party[f.healTarget].name+t(' 회복 +')+f.heal+(f.skillCover?t(' · 엄호 준비'):'');
+        return inBothLanguages(()=>party[f.healTarget].name+t(' 회복 +')+f.heal+(f.skillCover?t(' · 엄호 준비'):''));
       });
     }else if(channeling){
-      await showStep(f,f.title,skillMotion,()=>{
+      await showStep(forecasts,title,skillMotion,()=>{
         const gain=Math.min(10,30-s.heroQi);
         s.heroQi+=gain;
-        return t('내공 +')+gain+t(' · 다음 공방 첫 패 목');
+        return inBothLanguages(()=>t('내공 +')+gain+t(' · 다음 공방 첫 패 목'));
       });
     }else if(s.move==='cover'){
       if(s.actor==='hero')s.bag.token--;else s.yeonCoverUses--;
       s.coverer=s.actor;
-      await showStep(f,f.title,'guard',()=>party[s.markedTarget].name+t(' 엄호 준비'));
+      await showStep(forecasts,title,'guard',()=>inBothLanguages(()=>party[s.markedTarget].name+t(' 엄호 준비')));
     }else if(guarded){
       s.roundGuard[s.actor]=f.block;
       if(f.skillCover)s.coverer=s.actor;
-      await showStep(f,usingSkill?f.title:actor+t(' · 방어'),skillMotion || 'guard',()=>{
+      await showStep(forecasts,()=>usingSkill?title():actor.name+t(' · 방어'),skillMotion || 'guard',()=>{
         s.hp[f.healTarget]+=f.heal;
         window.battleArt.showHeal(f.healTarget,f.heal);
-        return (f.heal?party[f.healTarget].name+t(' 회복 +')+f.heal+' · ':'')+actor+t(' 방어량 ')+f.block+(f.skillCover?t(' · 엄호 준비'):'');
+        return inBothLanguages(()=>(f.heal?party[f.healTarget].name+t(' 회복 +')+f.heal+' · ':'')+actor.name+t(' 방어량 ')+f.block+(f.skillCover?t(' · 엄호 준비'):''));
       });
     }else{
-      await showStep(f,f.title,skillMotion || items[s.equipped[s.actor]].kind,hitEnemy);
+      await showStep(forecasts,title,skillMotion || items[s.equipped[s.actor]].kind,hitEnemy);
     }
     if(!f.interrupted){
-      const [technique]=attack();
-      await showStep(f,enc.foe+' · '+technique,'enemy',()=>{
+      await showStep(forecasts,()=>encounters[s.stage].foe+' · '+attack()[0],'enemy',()=>{
         s.hp[s.actor]=Math.max(0,s.hp[s.actor]-f.received);
         window.battleArt.showDamage(s.actor,f.received,{blocked:f.blocked,match:f.incomingMatch});
-        if(s.hp[s.actor]===0 && s.coverer===s.actor){s.coverer=null;log(actor+t(' 전투 불능으로 엄호 해제'));}
+        if(s.hp[s.actor]===0 && s.coverer===s.actor){s.coverer=null;log(()=>actor.name+t(' 전투 불능으로 엄호 해제'));}
         if(s.markedTarget===s.actor && s.hp[s.actor]===0){
           s.coverer=null;
           s.markedTarget=Object.keys(s.hp).find(id=>s.hp[id]>0) ?? null;
-          if(s.markedTarget)log(t('단독 공격 표적 변경 · ')+party[s.markedTarget].name);
+          if(s.markedTarget)log(()=>t('단독 공격 표적 변경 · ')+party[s.markedTarget].name);
         }
-        return f.received?actor+t(' 피해 ')+f.received:t('피해 0 · 방어 성공');
+        return inBothLanguages(()=>f.received?actor.name+t(' 피해 ')+f.received:t('피해 0 · 방어 성공'));
       });
     }
-    s.phase='';
+    s.phase=null;
     $('effect').textContent='';
-    if(s.hp[s.actor]===0)log(party[s.actor].name+t(' 전투 불능.'));
+    if(s.hp[s.actor]===0)log(()=>party[s.actor].name+t(' 전투 불능.'));
     let living=Object.keys(s.hp).filter(id=>s.hp[id]>0);
     if(!living.length){finish('lose');return;}
     if(!s.enemy){finish(s.stage===encounters.length-1?'win':'advance');return;}
@@ -1078,17 +1108,17 @@
         const target=s.coverer || s.markedTarget;
         const strike=soloStrike(target);
         s.soloTarget=target;
-        await showStep(f,enc.foe+t(' 단독 공격 · ')+strike.technique,'enemy',()=>{
+        await showStep(forecasts,()=>encounters[s.stage].foe+t(' 단독 공격 · ')+(encounters[s.stage].solo ?? encounters[s.stage].attacks[0])[0],'enemy',()=>{
           s.hp[target]=Math.max(0,s.hp[target]-strike.damage);
           window.battleArt.showDamage(target,strike.damage,{
             blocked:strike.blocked,match:strike.match,protectedActor:s.coverer?s.markedTarget:null
           });
-          return party[target].name+(s.coverer?t(' 엄호 피해 '):t(' 피해 '))+strike.damage+(strike.blocked?' ('+strike.blocked+t(' 방어)'):'');
+          return inBothLanguages(()=>party[target].name+(s.coverer?t(' 엄호 피해 '):t(' 피해 '))+strike.damage+(strike.blocked?' ('+strike.blocked+t(' 방어)'):''));
         },s.coverer?s.markedTarget:null);
         s.soloTarget=null;
-        s.phase='';
+        s.phase=null;
         $('effect').textContent='';
-        if(s.hp[target]===0)log(party[target].name+t(' 전투 불능.'));
+        if(s.hp[target]===0)log(()=>party[target].name+t(' 전투 불능.'));
         living=living.filter(id=>s.hp[id]>0);
         if(!living.length){finish('lose');return;}
       }
@@ -1105,7 +1135,7 @@
     deal();
     if(channeling)s.hand[0]='wood';
     if(!s.stage && s.exchange===2 && s.vines && items[s.equipped[s.actor]].kind==='spear'){
-      log(t('덩굴이 감겼다. ')+party[s.actor].name+t('의 화 창으로 불을 붙일 수 있다.'));
+      log(()=>t('덩굴이 감겼다. ')+party[s.actor].name+t('의 화 창으로 불을 붙일 수 있다.'));
     }
     render();
   }
@@ -1142,8 +1172,7 @@
     const id=promotionQueue[0], selected=$('promotion').querySelector('[name="job"]:checked');
     if(!id || !canPromote(id) || !selected || !party[id].jobs.includes(selected.value) || !$('promotion').open)return;
     s.job[id]=selected.value;
-    const job=jobs[selected.value];
-    log(party[id].name+t(' 전직 · ')+job.name+' · '+job.skill+t(' 습득.'));
+    log(()=>party[id].name+t(' 전직 · ')+jobs[s.job[id]].name+' · '+jobs[s.job[id]].skill+t(' 습득.'));
     closePromotion();
   };
   $('postponeJob').onclick=closePromotion;
@@ -1162,7 +1191,6 @@
       s.preparing=false;render();$('act').focus({preventScroll:true});
     }
   };
-  $('dropRates').textContent=t('일반 장비 ')+weaponDropRates.common+t('%, 희귀 장비 ')+weaponDropRates.rare+t('%, 미획득 ')+(100-weaponDropRates.common-weaponDropRates.rare)+'%';
   $('guide').onclick=()=>book.showModal();
   $('battleDetails').onclick=()=>$('details').showModal();
   book.querySelector('.close').onclick=$('return').onclick=()=>book.close();
@@ -1191,6 +1219,19 @@
   };
   $('heroSelect').addEventListener('cancel',e=>e.preventDefault());
   $('next').onclick=()=>{result.close();if(s.outcome==='advance')nextStage();else showHeroSelect();};
-  document.querySelector('.guide-elements').innerHTML=keys.map(key=>'<span>'+elementIcon(key)+elements[key][0]+' '+elements[key][1]+'</span>').join('');
+  function renderGuide(){
+    $('dropRates').textContent=t('일반 장비 ')+weaponDropRates.common+t('%, 희귀 장비 ')+weaponDropRates.rare+t('%, 미획득 ')+(100-weaponDropRates.common-weaponDropRates.rare)+'%';
+    document.querySelector('.guide-elements').innerHTML=keys.map(key=>'<span>'+elementIcon(key)+elements[key][0]+' '+elements[key][1]+'</span>').join('');
+  }
+  document.addEventListener('game-language-change',()=>{
+    useCatalog(document.documentElement.lang);
+    renderGuide();
+    if($('heroSelect').open)renderStarter();
+    else if(s){
+      refreshRoster();
+      render();
+    }
+  });
+  renderGuide();
   showHeroSelect(initialElement);
 })();

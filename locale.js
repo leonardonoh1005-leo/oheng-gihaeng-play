@@ -407,30 +407,42 @@
   let saved;
   try{saved=localStorage.getItem('five-phases.language');}catch{}
   const preferred=[url.searchParams.get('lang'),saved].find(value=>value==='en'||value==='ko');
-  const language=preferred ?? (navigator.language.toLowerCase().startsWith('ko')?'ko':'en');
-  const isEnglish=language==='en';
-  const t=source=>isEnglish?(english[source] ?? source):source;
-  document.documentElement.lang=language;
-  if(isEnglish){
-    // Translate the initial markup once, before the game creates its dynamic UI.
-    const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
-    while(walker.nextNode()){
-      const node=walker.currentNode, key=node.data.trim();
-      if(key && Object.hasOwn(english,key))node.data=node.data.replace(key,english[key]);
-    }
-    for(const element of document.querySelectorAll('[aria-label]')){
-      element.setAttribute('aria-label',t(element.getAttribute('aria-label')));
-    }
-    document.title=t(document.title);
+  let language=preferred ?? (navigator.language.toLowerCase().startsWith('ko')?'ko':'en');
+  const translate=(source,lang)=>lang==='en'?(english[source] ?? source):source;
+  const t=source=>translate(source,language);
+  const originalTitle=document.title;
+  const textNodes=[];
+  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  while(walker.nextNode()){
+    const node=walker.currentNode, original=node.data, key=original.trim();
+    if(key && Object.hasOwn(english,key))textNodes.push({node,original,key});
   }
-  const select=document.getElementById('language');
-  select.value=language;
-  select.addEventListener('change',()=>{
-    const next=select.value;
+  const ariaLabels=[...document.querySelectorAll('[aria-label]')].map(node=>[node,node.getAttribute('aria-label')]);
+  const select=document.getElementById('language'), toggle=document.getElementById('battleLanguage');
+  function applyLanguage(){
+    document.documentElement.lang=language;
+    document.title=t(originalTitle);
+    for(const {node,original,key} of textNodes){
+      if(node.isConnected)node.data=original.replace(key,t(key));
+    }
+    for(const [node,label] of ariaLabels)node.setAttribute('aria-label',t(label));
+    select.value=language;
+    toggle.lang=language==='ko'?'en':'ko';
+    toggle.textContent=language==='ko'?'EN':'한국어';
+    toggle.setAttribute('aria-label',language==='ko'?'Switch to English':'한국어로 전환');
+  }
+  function changeLanguage(next){
+    if(next===language)return;
+    language=next;
     try{localStorage.setItem('five-phases.language',next);}catch{}
     url.searchParams.set('lang',next);
     url.searchParams.set('element',document.getElementById('heroForm').elements.affinity.value);
-    location.replace(url.href);
-  });
-  window.gameLocale={t,isEnglish,initialElement:url.searchParams.get('element')};
+    try{history.replaceState(history.state,'',url.href);}catch{}
+    applyLanguage();
+    document.dispatchEvent(new Event('game-language-change'));
+  }
+  window.gameLocale={t,translate,get isEnglish(){return language==='en';},initialElement:url.searchParams.get('element')};
+  select.addEventListener('change',()=>changeLanguage(select.value));
+  toggle.addEventListener('click',()=>changeLanguage(toggle.lang));
+  applyLanguage();
 })();

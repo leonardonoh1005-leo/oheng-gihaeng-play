@@ -713,17 +713,25 @@
     width=Math.max(120,Math.round(clientWidth*160/clientHeight));
     canvas.width=width;canvas.height=160;background();
   }
-  function showPopup(receiver,parts,protectedActor=null){
+  function layoutPopup(popup){
     ctx.save();ctx.font=popupFont;
     const space=ctx.measureText(' ').width;
     let width=0;
-    for(const part of parts){
+    for(const part of popup.parts){
+      if(part.label)part.text=window.gameLocale.t(part.label);
       const partWidth=ctx.measureText(part.text).width;
       part.center=width+partWidth/2;
       width+=partWidth+space;
     }
     ctx.restore();
-    combatPopup={receiver,parts,halfWidth:(width-space)/2,protectedActor,start:performance.now()};
+    popup.halfWidth=(width-space)/2;
+  }
+  document.addEventListener('game-language-change',()=>{
+    if(combatPopup)layoutPopup(combatPopup);
+  });
+  function showPopup(receiver,parts,protectedActor=null){
+    combatPopup={receiver,parts,protectedActor,start:performance.now()};
+    layoutPopup(combatPopup);
   }
   window.battleArt={
     set(s,v,equipped,hp,target,jobs,selected){
@@ -789,9 +797,9 @@
       const damage=amount?'−'+amount:'0';
       const parts=[];
       const damageColor='#ffe2a3';
-      if(blocked>0)parts.push({text:window.gameLocale.t('방어'),color:damageColor});
+      if(blocked>0)parts.push({label:'방어',color:damageColor});
       if(amount>0 && match && match.factor!==1){
-        parts.push({text:match.label,color:match.factor>1?'#ff6464':'#67b5ff'});
+        parts.push({label:match.kind==='checks'?'상극':'상생',color:match.factor>1?'#ff6464':'#67b5ff'});
       }
       if(amount>0 || blocked===0)parts.push({text:damage,color:damageColor});
       showPopup(receiver,parts,protectedActor);
