@@ -832,7 +832,7 @@
     const supportId=Object.keys(s.hp).find(id=>id!==s.actor && s.hp[id]>0);
     const support=party[supportId];
     const path=[{name:t('셋째 패'),shortName:t('셋째 패'),element:s.hand[2]}];
-    if(support)path.push({name:t('지원 ')+support.name,shortName:support.name,element:support.element});
+    if(support)path.push({support:true,name:t('지원 ')+support.name,shortName:support.name,element:support.element});
     path.push(
       {name:t('행동 ')+actor.name,shortName:actor.name,element:actor.element},
       {name:itemName(weapon),shortName:t('장비'),element:(weaponElements[weapon.kind] || party[s.actor].element)}
@@ -913,7 +913,11 @@
     const traitLabel=trait?elements[actor.element][1]+t(' 특성 · ')+(trait==='attack'?t('공격력'):trait==='defense'?t('방어량'):t('회복량'))+' +'+traitBonus:'';
     return {guarding,traitLabel,damage,heal,healTarget,skillCover,block,vinesAfter,title,note,received,path,relations,pathPowers,combatPower,targetRelation,damageFactor,beforeAffinity,incomingMatch,incoming,blocked,interrupted};
   }
-  function renderAffinity(hand,action){
+  function powerDelta(points){
+    const sign=points>0?'+':points<0?'−':'±';
+    return sign+Math.abs(points)+(isEnglish?' pp':'%p');
+  }
+  function renderAffinity(action){
     const chain=[], compact=[];
     const foe=encounters[s.stage];
     const path=[...action.path,{name:foe.foe,shortName:isEnglish?'Foe':'적',element:foe.element}];
@@ -926,7 +930,7 @@
         mark.dataset.kind=r.kind;
         if(atTarget)mark.classList.add('damage-factor');
         const amount=document.createElement('b');
-        amount.textContent=atTarget?'×'+action.damageFactor:r.change?(r.change>0?'+':'−')+Math.abs(r.change)+(isEnglish?' pp':'%p'):'±0';
+        amount.textContent=atTarget?'×'+action.damageFactor:powerDelta(r.change);
         mark.append(r.label,amount);
         mark.title=r.description;
         chain.push(mark);
@@ -946,8 +950,11 @@
         const direction=document.createElement('span');
         direction.className='path-direction';
         direction.textContent=r.kind==='none'?'⇢':'→';
-        if(atTarget)arrow.append('×'+action.damageFactor);
         arrow.append(direction);
+        const value=document.createElement('b');
+        value.className='path-value';
+        value.textContent=amount.textContent;
+        arrow.append(value);
         const {pathPowers}=action;
         const change=atTarget
           ?t('피해 ')+action.beforeAffinity+' → '+action.damage+' (×'+action.damageFactor+')'
@@ -955,12 +962,18 @@
         const floorNote=!atTarget && i===action.path.length-1 && pathPowers[i]<0
           ?(isEnglish?' · Final power 0%':' · 최종 위력 0%'):'';
         arrow.dataset.hint=r.description+' · '+change+floorNote;
-        arrow.setAttribute('aria-label',path[i-1].name+' → '+node.name+' · '+r.description);
+        arrow.setAttribute('aria-label',path[i-1].name+' → '+node.name+' · '+arrow.dataset.hint);
         compact.push(arrow);
       }
       const card=document.createElement('span');
       card.className='affinity-node';
       card.innerHTML='<small>'+node.name+'</small><b>'+elementIcon(node.element)+elements[node.element][1]+'</b>';
+      if(i<action.path.length){
+        const power=document.createElement('span');
+        power.className='node-power';
+        power.textContent=action.pathPowers[i]+'%';
+        card.append(power);
+      }
       chain.push(card);
       const badge=document.createElement('span');
       badge.className='path-badge';
@@ -971,8 +984,27 @@
     });
     $('affinityPath').replaceChildren(...chain);
     closePathHint();
-    mobilePath.replaceChildren(...compact,pathHint);
-    $('combatPower').textContent=t('슬롯 ')+hand.finalPower+t('% → 전투 ')+action.combatPower+'%';
+    $('mobilePathTrack').replaceChildren(...compact);
+    const support=action.path[1].support?action.path[1]:null;
+    // The support segment covers tile → supporter → actor. The gear link follows separately.
+    const supportChange=support?action.pathPowers[2]-action.pathPowers[0]:0;
+    const gearChange=action.pathPowers[action.pathPowers.length-1]-action.pathPowers[support?2:0];
+    const supportLabel=support?t('지원 ')+support.shortName:(isEnglish?'No support':'지원 없음');
+    for(const summary of [$('combatPower'),$('mobilePower')]){
+      const start=document.createElement('span'), middle=document.createElement('span'), end=document.createElement('span');
+      start.textContent=t('슬롯 ')+action.pathPowers[0]+'%';
+      middle.textContent=supportLabel+' '+powerDelta(supportChange);
+      if(support){
+        middle.title=action.path.slice(0,3).map(node=>node.name).join(' → ')+' · '+
+          action.relations.slice(0,2).map(relation=>powerDelta(relation.change)).join(' / ');
+      }
+      middle.dataset.kind=supportChange>0?'feeds':supportChange<0?'checks':'none';
+      const gear=document.createElement('span');
+      gear.textContent=(support?t('장비'):isEnglish?'Actor/gear':'행동·장비')+' '+powerDelta(gearChange);
+      gear.dataset.kind=gearChange>0?'feeds':gearChange<0?'checks':'none';
+      end.textContent=(isEnglish?'Combat ':'전투 ')+action.combatPower+'%';
+      summary.replaceChildren(start,middle,gear,end);
+    }
     const weapon=combatGear(s.actor);
     $('targetWeapon').innerHTML=elementIcon((weaponElements[weapon.kind] || party[s.actor].element))+itemName(weapon);
     $('targetFoe').textContent=foe.foe+'('+elements[foe.element][1]+')';
@@ -1100,7 +1132,7 @@
     $('invest').disabled=inputLocked();
     $('invest').textContent=t('능력치 투자 · ')+growth.points+'P';
     $('growthStats').textContent=Object.entries(statLabels).map(([key,label])=>label+' '+stats[key]).join(' · ');
-    renderAffinity(hand,f);
+    renderAffinity(f);
     $('actorTrait').textContent=f.traitLabel || t('행동할 인물');
     $('actorTrait').classList.toggle('active',Boolean(f.traitLabel));
     $('moveName').textContent=f.title;$('preview').textContent=[f.traitLabel,f.note].filter(Boolean).join(' · ');

@@ -901,3 +901,21 @@ button.path-arrow{
   #inventory #profileStats>div{display:flex;align-items:baseline;justify-content:space-between;gap:2px;padding:2px 4px}
   #inventory #profileStats dd{font-size:13px}
 }
+
+.power-summary{display:flex;align-items:baseline;gap:3px 8px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.power-summary>span{white-space:nowrap}
+.power-summary [data-kind=feeds]{color:#b1e6a4}
+.power-summary [data-kind=checks]{color:#ffab99}
+.power-summary>span:last-child{color:#ffe4a9}
+.affinity-node .node-power{color:#e2d2aa;font:600 11px/1.1 system-ui;font-variant-numeric:tabular-nums}
+@media(max-width:700px),(orientation:landscape) and (max-height:520px){
+  .game-shell .field>#mobileAffinity{flex-direction:column;align-items:stretch;gap:3px}
+  #mobilePower{justify-content:center;gap:2px 9px;color:#f6eac9;font:650 11px/1.1 system-ui}
+  .path-track{display:flex;align-items:center;justify-content:space-evenly;gap:1px}
+  .path-track .path-value{display:block;font:700 10px/1.1 system-ui}
+  .path-track .path-arrow{padding:1px 2px}
+}
+@container (max-width:355px){
+  .path-badge{flex-direction:column;font-size:10px;line-height:1;gap:1px}
+  .path-track .path-word{display:none}
+}
