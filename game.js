@@ -836,6 +836,7 @@
     $('jobSkill').hidden=!job;
     $('jobSkill').disabled=inputLocked() || !canUseSkill();
     if(job){
+      $('jobSkill').querySelector('.game-sprite').className='game-sprite sprite-'+party[s.actor].element;
       $('jobSkillName').textContent=job.skill;
       $('skillCost').textContent=s.skillUsed[s.actor]?t('사용 완료'):job.weapon && weapon.kind!==job.weapon?moveLabels[job.weapon]+t(' 필요'):t('전투당 1회');
       $('jobSkill').title=job.effect;
@@ -849,7 +850,8 @@
       btn.setAttribute('aria-pressed',btn.dataset.actor===s.actor);btn.disabled=inputLocked()||!canAct(btn.dataset.actor);
       const id=btn.dataset.actor;
       const state=s.hp[id]===0?t(' · 전투 불능'):s.acted.has(id)?t(' · 완료'):'';
-      btn.innerHTML='<span class="actor-full">'+memberLabel(id)+state+'</span><span class="actor-short">'+elementIcon(party[id].element)+party[id].name+(s.hp[id]===0?' ×':s.acted.has(id)?' ✓':'')+'</span>';
+      btn.innerHTML='<canvas class="actor-face" width="46" height="48" aria-hidden="true"></canvas><span class="actor-full">'+memberLabel(id)+state+'</span><span class="actor-short">'+elementIcon(party[id].element)+party[id].name+(s.hp[id]===0?' ×':s.acted.has(id)?' ✓':'')+'</span>';
+      window.battleArt.previewOutfit(btn.querySelector('.actor-face'),id,s.job[id],items[s.equipped[id]]);
       btn.setAttribute('aria-label',memberLabel(id)+state);
     }
     const growth=s.growth[s.actor];
@@ -871,7 +873,23 @@
     $('battleDetails').dataset.growth=Boolean(growth.points || canPromote(s.actor));
     $('battleDetails').setAttribute('aria-label',growth.points || canPromote(s.actor)?t('전투 정보 · 성장 가능'):t('전투 정보'));
     $('bagButton').disabled=inputLocked();
-    $('act').textContent=phaseText || f.title+t(' 사용 · 가할 피해 ')+f.damage+t(' / 받을 피해 ')+f.received+(f.heal?' · '+(f.healTarget===s.actor?'':party[f.healTarget].name+' ')+t('회복 +')+f.heal:'');
+    const actionLabel=phaseText || f.title+t(' 사용 · 가할 피해 ')+f.damage+t(' / 받을 피해 ')+f.received+(f.heal?' · '+(f.healTarget===s.actor?'':party[f.healTarget].name+' ')+t('회복 +')+f.heal:'');
+    const confirm=$('act');
+    confirm.setAttribute('aria-label',actionLabel);
+    confirm.title=actionLabel;
+    confirm.textContent=phaseText || f.title;
+    if(!phaseText){
+      const impact=document.createElement('span');
+      impact.className='impact-preview';
+      const stats=[[isEnglish?'Deal':'가할 피해',f.damage],[isEnglish?'Take':'받을 피해',f.received]];
+      if(f.heal)stats.push([(f.healTarget===s.actor?'':party[f.healTarget].name+' ')+(isEnglish?'Heal':'회복'),'+'+f.heal]);
+      for(const [label,value] of stats){
+        const badge=document.createElement('b');
+        badge.textContent=label+' '+value;
+        impact.append(badge);
+      }
+      confirm.append(impact);
+    }
     $('log').replaceChildren(...s.history.map(msg=>{const li=document.createElement('li');li.textContent=msg[language];return li;}));
     const selected=s.preparing || s.outcome || s.soloTarget?null:s.actor;
     window.battleArt.set(s.stage,s.vines,Object.fromEntries(Object.entries(s.equipped).map(([id,key])=>[id,items[key]])),s.hp,soloNotice?marked:null,s.job,selected);

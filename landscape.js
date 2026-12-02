@@ -2,6 +2,7 @@
 (() => {
   const canvas = document.getElementById('scene');
   const ctx = canvas.getContext('2d');
+  const terrain = document.getElementById('terrain');
   const bg = document.createElement('canvas');
   const art = bg.getContext('2d');
   let width = 640, stage = 0, vines = false, motion = null, frame = 0;
@@ -31,6 +32,7 @@
     }
   }
   function background(){
+    const width = terrain.width;
     bg.width=width; bg.height=160;
     const rng=random(532+stage);
     const skies=['#b6d1ba','#dec3a0','#b2ca94','#96b4c4','#c78066'];
@@ -69,6 +71,32 @@
       for(let i=0;i<8;i++)bamboo(edge+(edge?-1:1)*rng()*width*.075,138+rng()*24,70+rng()*90,'#2f584f',edge?-1:1);
     }
     for(let i=0;i<width/5;i++){const x=rng()*width,y=145+rng()*16;line(art,x,y,x-2,y-3-rng()*4,'#496b55');}
+    paintTerrain();
+  }
+
+  // The path meets the fighters' feet even as the command deck changes shape.
+  function paintTerrain(){
+    const c=terrain.getContext('2d');
+    const stageBox=terrain.getBoundingClientRect(), sceneBox=canvas.getBoundingClientRect();
+    if(!sceneBox.height || !stageBox.height)return;
+    const horizon=Math.round((sceneBox.top-stageBox.top)*160/sceneBox.height)+91;
+    c.imageSmoothingEnabled=false;
+    // Extend the sky above the horizon without stretching the sun and peaks.
+    c.drawImage(bg,0,0,bg.width,1,0,0,terrain.width,Math.max(0,horizon-91));
+    c.drawImage(bg,0,0,bg.width,91,0,horizon-91,terrain.width,91);
+    c.drawImage(bg,0,91,bg.width,69,0,horizon,terrain.width,69);
+    const start=horizon+69, depth=terrain.height-start;
+    if(depth<=0)return;
+    const shade=c.createLinearGradient(0,start,0,terrain.height);
+    shade.addColorStop(0,stage?'#78846d':'#718d70');
+    shade.addColorStop(1,'#254c40');
+    rect(c,0,start,terrain.width,depth,shade);
+    const rng=random(840+stage);
+    for(let i=0;i<terrain.width*depth/70;i++){
+      const x=rng()*terrain.width,y=start+rng()*depth;
+      line(c,x,y,x+2,y-2-rng()*3,rng()<.5?'#52765a':'#688467');
+    }
+
   }
   let equipment={}, partyHp={};
   let arrivalFrame=0;
@@ -641,7 +669,7 @@
     ctx.restore();
   }
   function draw(now){
-    ctx.drawImage(bg,0,0);
+    ctx.clearRect(0,0,canvas.width,canvas.height);
     const t=reduced.matches?0:now/700, foeX=width*.73;
     for(let j=0;j<9;j++)rect(ctx,(width*(j*.173)+t*(j%3+2))%width,45+(j*13)%55+Math.sin(t+j)*2,2,1,'#e6dca6');
 
@@ -711,7 +739,10 @@
     const {clientWidth,clientHeight}=canvas;
     if(!clientWidth || !clientHeight)return;
     width=Math.max(120,Math.round(clientWidth*160/clientHeight));
-    canvas.width=width;canvas.height=160;background();
+    canvas.width=width;canvas.height=160;
+    terrain.width=Math.max(1,Math.round(terrain.clientWidth*160/clientHeight));
+    terrain.height=Math.max(1,Math.round(terrain.clientHeight*160/clientHeight));
+    background();
   }
   function layoutPopup(popup){
     ctx.save();ctx.font=popupFont;
@@ -814,7 +845,8 @@
       if(amount>0)showPopup(receiver,[{text:'+'+amount,color:'#84ef9a'}]);
     }
   };
-  new ResizeObserver(resize).observe(canvas);resize();
+  const observer=new ResizeObserver(resize);
+  observer.observe(canvas);observer.observe(terrain);resize();
   function animate(){cancelAnimationFrame(frame);if(!document.hidden)frame=requestAnimationFrame(draw);}
   document.addEventListener('visibilitychange',animate);animate();
 })();
