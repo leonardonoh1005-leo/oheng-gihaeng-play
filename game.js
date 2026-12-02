@@ -293,8 +293,7 @@
   }
   function showHeroSelect(element){
     const form=$('heroForm');
-    form.reset();
-    if(keys.includes(element))form.elements.affinity.value=element;
+    form.elements.affinity.value=keys.includes(element)?element:'fire';
     renderStarter();
     $('heroSelect').showModal();
   }
