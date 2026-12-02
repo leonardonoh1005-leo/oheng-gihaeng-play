@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#eeeadf">
 <title>오행기행 · 청죽림 전투</title>
-<link rel="stylesheet" href="style.css?v=dialog-language">
-<script defer src="locale.js?v=dialog-language"></script>
-<script defer src="landscape.js?v=live-language"></script>
-<script defer src="game.js?v=dialog-language"></script>
+<link rel="stylesheet" href="style.css?v=jade-ui-1">
+<script defer src="locale.js?v=jade-ui-1"></script>
+<script defer src="landscape.js?v=jade-ui-1"></script>
+<script defer src="game.js?v=jade-ui-1"></script>
 </head>
 <body>
 <svg class="element-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -47,7 +47,7 @@
 <button id="spin" class="reroll"></button></section>
 <section class="panel action-panel" aria-label="행동 선택">
 <div class="actors" role="group" aria-label="행동할 인물"><span id="actorTrait">행동할 인물</span></div>
-<div class="moves" role="group" aria-label="행동 선택"><button data-move="attack" id="attackMove">장비 공격</button><button data-move="guard">守 <span>방어</span></button><button data-move="cover" id="cover"><span>엄호</span><small id="coverCost"></small></button><button type="button" data-move="skill" id="jobSkill" hidden><span id="jobSkillName"></span><small id="skillCost"></small></button></div>
+<div class="moves" role="group" aria-label="행동 선택"><button data-move="attack" id="attackMove">장비 공격</button><button data-move="guard"><i class="game-sprite sprite-shield" aria-hidden="true"></i><span>방어</span></button><button data-move="cover" id="cover"><i class="game-sprite sprite-token" aria-hidden="true"></i><span>엄호</span><small id="coverCost"></small></button><button type="button" data-move="skill" id="jobSkill" hidden><span id="jobSkillName"></span><small id="skillCost"></small></button></div>
 <button id="act" class="primary"></button></section>
 </div>
 <div id="live" class="sr" role="status" aria-live="polite"></div>
@@ -96,21 +96,21 @@
 </dialog>
 <dialog id="inventory" aria-labelledby="inventoryTitle">
 <div class="dialoghead language-header"><h2 id="inventoryTitle">인벤토리</h2><button class="outline" data-language-toggle type="button" lang="en">EN</button></div><p id="inventoryContext"></p>
-<h3>장착 장비</h3><div class="equipment" id="equipmentSlots"></div>
+<section class="loadout"><h3>장착 장비</h3><div class="equipment" id="equipmentSlots"></div></section>
+<section class="pack"><h3>보유 아이템</h3><ul id="bagItems"></ul></section>
+<div id="itemInspection"></div>
 <section id="comparison" hidden aria-labelledby="compareTitle">
 <h3 id="compareTitle"></h3>
 <table><thead><tr><th scope="col">항목</th><th scope="col">현재 장착</th><th scope="col">후보</th></tr></thead><tbody id="compareRows"></tbody></table>
 <div class="compare-actions"><button id="cancelCompare" type="button" class="outline">취소</button><button id="equipCandidate" type="button" class="outline">후보 장비 장착</button></div>
 </section>
-<section id="absorption" aria-labelledby="absorbTitle">
-<h3 id="absorbTitle">무기 흡수</h3>
+<details id="absorption"><summary id="absorbTitle">무기 흡수</summary>
 <p>같은 종류·등급의 미장착 장비 2개를 재료로 사용합니다. 장비는 Lv.3에 일반에서 희귀로, Lv.5에 영웅으로 승급합니다.</p>
 <label for="absorbMember">성장시킬 장비의 주인</label> <select id="absorbMember"></select>
 <p id="absorbPreview"></p><small id="absorbEffect"></small><p id="absorbMaterials"></p>
 <button id="absorbWeapon" type="button" class="outline">재료를 흡수해 레벨업</button>
 <div id="absorbResult" role="status"></div>
-</section>
-<h3>보유 아이템</h3><ul id="bagItems"></ul>
+</details>
 <button id="inventoryDone" type="button" class="primary"></button>
 </dialog>
 <dialog id="book" aria-labelledby="bookTitle"><div class="dialoghead language-header"><div class="eyebrow" id="bookTitle">전투 도감</div><button class="outline" data-language-toggle type="button" lang="en">EN</button><button class="close" aria-label="도감 닫기">닫기 ×</button></div><h2>강호의 다섯 기운</h2>

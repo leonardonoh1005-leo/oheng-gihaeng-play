@@ -760,6 +760,12 @@
       drawArrival(start);
     },
     endArrival(){cancelAnimationFrame(arrivalFrame);},
+    previewLoadout(canvas,id,job,weapon){
+      const c=canvas.getContext('2d'), w=canvas.width, h=canvas.height;
+      c.imageSmoothingEnabled=false;
+      c.drawImage(bg,0,28,Math.min(bg.width,160),120,0,0,w,h);
+      fighter(c,Math.round(w*.47),h-5,id,job,weapon,null);
+    },
     previewOutfit(canvas,id,job,weapon=equipment[id]){
       const preview=canvas.getContext('2d');
       preview.clearRect(0,0,canvas.width,canvas.height);
