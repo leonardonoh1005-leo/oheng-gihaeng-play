@@ -430,30 +430,31 @@
     deal();render();
     openInventory();
   }
+  let comparing=null, absorptionResult=null;
   function openInventory(){
+    comparing=null;
+    absorptionResult=null;
+    renderInventory(s.actor);
+    inventory.showModal();
+  }
+  function renderInventory(absorbOwner=$('absorbMember').value){
     $('inventoryContext').textContent=s.preparing
       ?encounters[s.stage].area+' · '+encounters[s.stage].foe+' ('+elements[encounters[s.stage].element][1]+t(') 전투에 사용할 장비를 장착하세요.')
       :t('전투 중에는 장착한 장비가 고정됩니다.');
     $('inventoryDone').textContent=s.preparing?t('장착 확정 · 전투 시작'):t('전장으로 돌아가기');
     const target=$('absorbMember');
     target.replaceChildren(...Object.keys(s.hp).map(id=>new Option(memberLabel(id),id)));
-    target.value=s.actor;
-    $('absorbResult').textContent='';
-    renderInventory();
-    inventory.showModal();
-  }
-  let comparing=null;
-  function renderInventory(){
-    comparing=null;
-    $('comparison').hidden=true;
-    $('inventoryDone').disabled=false;
+    target.value=absorbOwner;
+    $('comparison').hidden=!comparing;
+    $('inventoryDone').disabled=Boolean(comparing);
     for(const id of Object.keys(s.hp)){
       const select=$(id+'Weapon');
       select.replaceChildren(...Object.keys(items).filter(key=>items[key].kind && s.bag[key]>0).map(key=>new Option(itemName(items[key]),key)));
-      select.value=s.equipped[id];
+      select.value=comparing?.id===id?comparing.key:s.equipped[id];
       select.disabled=!s.preparing || s.hp[id]===0;
       $(id+'EquipName').textContent=memberLabel(id)+(s.job[id]?' · '+jobs[s.job[id]].name:'')+(s.hp[id]===0?t(' · 전투 불능'):'');
     }
+    if(comparing)renderComparison(comparing.id,comparing.key);
     renderAbsorption();
     $('bagItems').replaceChildren(...Object.entries(items).filter(([key])=>s.bag[key]>0).map(([key,item])=>{
       const row=document.createElement('li');
@@ -487,6 +488,7 @@
   function renderAbsorption(){
     const id=$('absorbMember').value;
     const {weapon,next,available,consume}=absorptionPlan(id);
+    $('absorbResult').textContent=absorptionResult?absorptionResult():'';
     const name=item=>t(item.grade)+' '+moveLabels[item.kind]+' Lv.'+item.level;
     $('absorbPreview').textContent=next?name(weapon)+' → '+name(next):name(weapon)+t(' · 최고 레벨');
     const stat=weapon.kind==='armor'?[t('방어량'),'guardBlock']:weapon.kind==='shield'?[t('회복량'),'guardHeal']:[t('공격 보너스'),'bonus'];
@@ -505,17 +507,17 @@
     s.bag[key]--;
     s.bag[nextKey]=(s.bag[nextKey] ?? 0)+1;
     s.equipped[id]=nextKey;
-    $('absorbResult').textContent=log(()=>party[id].name+' · '+itemName(next)+(weapon.grade!==next.grade?t(' 승급'):t(' 성장')));
+    absorptionResult=()=>party[id].name+' · '+itemName(next)+(weapon.grade!==next.grade?t(' 승급'):t(' 성장'));
+    log(absorptionResult);
     renderInventory();render();
   }
   function compareWeapon(id,key){
+    const canCompare=s.preparing && s.hp[id]>0 && items[key]?.kind && s.bag[key]>0 && key!==s.equipped[id];
+    comparing=canCompare?{id,key}:null;
     renderInventory();
-    if(!s.preparing || !s.hp[id] || !items[key]?.kind || !s.bag[key] || key===s.equipped[id])return;
+  }
+  function renderComparison(id,key){
     const current=items[s.equipped[id]], candidate=items[key];
-    $(id+'Weapon').value=key;
-    comparing={id,key};
-    $('comparison').hidden=false;
-    $('inventoryDone').disabled=true;
     $('compareTitle').textContent=party[id].name+t('의 장비 비교');
     const basic=item=>growthStats(id).attack+item.bonus+(item.kind==='spear'?1:0);
     const delta=basic(candidate)-basic(current);
@@ -530,7 +532,6 @@
       row.innerHTML='<th scope="row">'+label+'</th><td>'+left+'</td><td>'+right+'</td>';
       return row;
     }));
-    renderAbsorption();
     const other=swapOwner(key);
     $('equipCandidate').textContent=other
       ?party[other].name+t('과 장비 교환'):t('후보 장비 장착');
@@ -544,6 +545,7 @@
     const other=swapOwner(weapon);
     if(other)s.equipped[other]=s.equipped[id];
     s.equipped[id]=weapon;
+    comparing=null;
     renderInventory();render();
   }
   function attack(){
@@ -1178,11 +1180,11 @@
   $('postponeJob').onclick=closePromotion;
   $('promotion').addEventListener('cancel',e=>{e.preventDefault();closePromotion();});
   $('spin').onclick=reroll;$('act').onclick=act;
-  $('absorbMember').onchange=()=>{$('absorbResult').textContent='';renderAbsorption();};
+  $('absorbMember').onchange=()=>{absorptionResult=null;renderAbsorption();};
   $('absorbWeapon').onclick=absorbWeapon;
   $('equipmentSlots').onchange=e=>compareWeapon(e.target.dataset.member,e.target.value);
   $('equipCandidate').onclick=()=>{if(comparing)equip(comparing.id,comparing.key);};
-  $('cancelCompare').onclick=renderInventory;
+  $('cancelCompare').onclick=()=>{comparing=null;renderInventory();};
   $('bagButton').onclick=()=>{if(!inputLocked())openInventory();};
   inventory.addEventListener('cancel',e=>{if(s.preparing)e.preventDefault();});
   $('inventoryDone').onclick=()=>{
@@ -1230,6 +1232,7 @@
     else if(s){
       refreshRoster();
       render();
+      if(inventory.open)renderInventory();
     }
   });
   renderGuide();

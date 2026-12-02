@@ -418,7 +418,8 @@
     if(key && Object.hasOwn(english,key))textNodes.push({node,original,key});
   }
   const ariaLabels=[...document.querySelectorAll('[aria-label]')].map(node=>[node,node.getAttribute('aria-label')]);
-  const select=document.getElementById('language'), toggle=document.getElementById('battleLanguage');
+  const select=document.getElementById('language');
+  const toggles=document.querySelectorAll('[data-language-toggle]');
   function applyLanguage(){
     document.documentElement.lang=language;
     document.title=t(originalTitle);
@@ -427,9 +428,11 @@
     }
     for(const [node,label] of ariaLabels)node.setAttribute('aria-label',t(label));
     select.value=language;
-    toggle.lang=language==='ko'?'en':'ko';
-    toggle.textContent=language==='ko'?'EN':'한국어';
-    toggle.setAttribute('aria-label',language==='ko'?'Switch to English':'한국어로 전환');
+    for(const toggle of toggles){
+      toggle.lang=language==='ko'?'en':'ko';
+      toggle.textContent=language==='ko'?'EN':'한국어';
+      toggle.setAttribute('aria-label',language==='ko'?'Switch to English':'한국어로 전환');
+    }
   }
   function changeLanguage(next){
     if(next===language)return;
@@ -443,6 +446,6 @@
   }
   window.gameLocale={t,translate,get isEnglish(){return language==='en';},initialElement:url.searchParams.get('element')};
   select.addEventListener('change',()=>changeLanguage(select.value));
-  toggle.addEventListener('click',()=>changeLanguage(toggle.lang));
+  for(const toggle of toggles)toggle.addEventListener('click',()=>changeLanguage(toggle.lang));
   applyLanguage();
 })();
