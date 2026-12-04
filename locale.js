@@ -1,9 +1,16 @@
 // English UI strings. Combat state and item keys are independent of the display language.
 (()=>{
   const english={
+  "이어하기": "Continue",
+  "첫 화면으로": "Return to title",
+  "스테이지를 클리어하면 이 브라우저에 자동 저장됩니다.": "Clear a stage to save your journey in this browser.",
+  "이 브라우저에 자동 저장됨": "Journey saved in this browser",
+  "저장 공간을 사용할 수 없습니다.": "Browser storage is unavailable.",
+  "저장 기록을 읽을 수 없습니다.": "This save could not be read.",
+  "다른 탭에서 저장 기록이 변경되었습니다.": "The save was changed in another tab.",
   "처음부터": "Restart",
   "처음부터 시작할까요?": "Start a new journey?",
-  "현재 여정의 레벨, 동료, 장비가 초기화되고 미르의 오행을 다시 선택합니다.": "Your levels, companions and gear will reset. Choose Mir’s element to begin again.",
+  "현재 여정과 이 브라우저의 저장 기록을 지우고 미르의 오행을 다시 선택합니다.": "This will erase your journey and its save in this browser. Choose Mir’s element to begin again.",
   "계속 플레이": "Keep playing",
   "처음부터 시작": "Start over",
   "첫 턴의 무료 패는 두 번 모두 상생해 슬롯 위력 200%로 시작합니다. 목 활은 토 속성 석갑수에게 피해 1.5배를 줍니다.": "In round one, both free hands start at 200% slot power with two feeding links. A Wood Bow deals 1.5× damage to the Earth golem.",
@@ -383,7 +390,7 @@
   "적염호가 물러나고 봉화가 다시 타오른다. 청죽림의 다섯 전투를 돌파했다.": "The Ember Tiger retreats and the beacon burns again. You cleared all five battles.",
   "처음부터 다시": "Start over",
   "전투 패배": "Defeat",
-  "일행이 쓰러졌습니다. 다시 도전하면 청죽림의 길목에서 시작합니다.": "Your party has fallen. Begin again at the Bamboo Trail.",
+  "일행이 쓰러졌습니다.": "Your party has fallen.",
   "다시 도전": "Try again",
   " 피해 ": " takes ",
   " · 엄호 준비": " · Cover ready",

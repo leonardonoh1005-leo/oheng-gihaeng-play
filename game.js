@@ -336,6 +336,106 @@
     actors.classList.toggle('expanded',ids.length>2);
     actors.style.setProperty('--members',ids.length);
   }
+  const saveKey='five-phases.journey.v1';
+  const journeyMenu=$('journeyMenu');
+  let saveRevision=null, savedJourney=null, saveMessage='';
+  function readCheckpoint(){
+    savedJourney=null;
+    saveMessage='';
+    try{
+      saveRevision=localStorage.getItem(saveKey);
+    }catch{
+      saveMessage='저장 공간을 사용할 수 없습니다.';
+      return;
+    }
+    if(saveRevision===null)return;
+    try{
+      const record=JSON.parse(saveRevision);
+      if(!validCheckpoint(record))throw Error('Invalid checkpoint');
+      savedJourney=record;
+    }catch{saveMessage='저장 기록을 읽을 수 없습니다.';}
+  }
+  function validCheckpoint({version,state,members,screen,detail}){
+    if(version!==1 || !Number.isInteger(state.stage) || !encounters[state.stage] ||
+       state.protagonist!=='hero' || !members.hero || !Object.hasOwn(members,state.actor) ||
+       state.hand?.length!==3 || !state.hand.every(key=>keys.includes(key)) ||
+       !Array.isArray(state.acted) || !Array.isArray(state.history) ||
+       !state.job || !state.skillUsed || !state.roundGuard || state.locks?.length!==3)return false;
+    const ids=Object.keys(members);
+    if(Object.keys(state.hp).length!==ids.length || !ids.every(id=>{
+      const growth=state.growth[id], gear=state.equipped[id];
+      return Object.hasOwn(characters,id) && keys.includes(members[id]) && Number.isInteger(state.hp[id]) &&
+        growth?.level>=1 && Number.isInteger(growth.xp) && Number.isInteger(growth.points) &&
+        Object.keys(baseStats).every(stat=>Number.isInteger(growth.spent?.[stat])) &&
+        gear && Object.values(gear).every(key=>Object.hasOwn(items,key));
+    }))return false;
+    if(!Object.entries(state.bag).every(([key,count])=>Object.hasOwn(items,key) && Number.isInteger(count) && count>=0))return false;
+    if(state.outcome!==(state.enemy===0?(state.stage===encounters.length-1?'win':'advance'):'') ||
+       (!state.outcome && state.stage===0))return false;
+    switch(screen){
+      case 'prepare':return !state.outcome && state.preparing;
+      case 'arrival':return ids.includes(detail) && detail!=='hero';
+      case 'levelUp':return !!state.outcome && Array.isArray(detail) && detail.length>0 &&
+        detail.every(entry=>ids.includes(entry.id) && entry.before && entry.after);
+      case 'promotion':return !!state.outcome && Array.isArray(detail) && detail.length>0 && detail.every(id=>ids.includes(id));
+      case 'cleared':return !!state.outcome;
+      case 'story':return !!state.outcome && detail!=='opening' && Object.hasOwn(storyBeats,detail);
+      default:return false;
+    }
+  }
+  function saveCheckpoint(screen,detail=null){
+    const members=Object.fromEntries(Object.entries(party).map(([id,member])=>[id,member.element]));
+    try{
+      if(localStorage.getItem(saveKey)!==saveRevision){
+        saveMessage='다른 탭에서 저장 기록이 변경되었습니다.';
+        return;
+      }
+      const value=JSON.stringify({version:1,screen,detail,members,state:{...s,acted:[...s.acted]}});
+      localStorage.setItem(saveKey,value);
+      saveRevision=value;
+      saveMessage='이 브라우저에 자동 저장됨';
+    }catch{saveMessage='저장 공간을 사용할 수 없습니다.';}
+  }
+  function renderJourneyMenu(){
+    const resume=$('resumeJourney');
+    resume.disabled=!savedJourney;
+    if(!savedJourney){
+      $('savedJourneyInfo').textContent=t(saveMessage || '스테이지를 클리어하면 이 브라우저에 자동 저장됩니다.');
+      return;
+    }
+    const {state,members}=savedJourney;
+    const cleared=state.outcome?state.stage:state.stage-1;
+    const chapter=Math.floor(cleared/stagesPerChapter)+1, step=cleared%stagesPerChapter+1;
+    const progress=isEnglish?'Chapter '+chapter+' · Stage '+step+' cleared':chapter+'장 '+step+'스테이지 클리어';
+    $('savedJourneyInfo').textContent=progress+' · '+encounters[cleared].area+'\nLv.'+
+      state.growth.hero.level+' '+characters.hero.name+' ('+elements[members.hero][1]+')';
+  }
+  function showJourneyMenu(){
+    readCheckpoint();
+    renderJourneyMenu();
+    journeyMenu.showModal();
+    $(savedJourney?'resumeJourney':'newJourney').focus();
+  }
+  function resumeJourney(){
+    // Re-read in case another tab advanced the journey while this menu was open.
+    readCheckpoint();
+    if(!savedJourney){renderJourneyMenu();return;}
+    const {state,members,screen,detail}=savedJourney;
+    s={...state,acted:new Set(state.acted)};
+    party=Object.fromEntries(Object.entries(members).map(([id,element])=>[id,createMember(id,element)]));
+    journeyMenu.close();
+    refreshRoster();
+    render();
+    if(s.outcome)renderResult();
+    switch(screen){
+      case 'levelUp':openAllocation(detail);break;
+      case 'promotion':promotionQueue=detail;showNextPromotion();break;
+      case 'arrival':showArrival(detail);break;
+      case 'prepare':openInventory();break;
+      case 'story':showStory(detail);break;
+      case 'cleared':advanceFromResult();break;
+    }
+  }
   function showHeroSelect(element){
     const form=$('heroForm');
     form.elements.affinity.value=keys.includes(element)?element:'fire';
@@ -421,6 +521,8 @@
     if(next){
       recruitMember(next[0]);
     }else if(s.outcome){
+      saveCheckpoint('cleared');
+      $('saveStatus').textContent=t(saveMessage);
       result.showModal();
     }else{
       prepareBattle();
@@ -436,6 +538,7 @@
     if(!s.outcome)s.actor=recruit;
     refreshRoster();
     log(()=>ally.name+t(' 합류 · ')+elements[ally.element][1]+t(' 기운 · ')+moveLabels[ally.gear]);
+    saveCheckpoint('arrival',recruit);
     showArrival(recruit);
   }
   function showArrival(id){
@@ -460,6 +563,7 @@
     s.skillUsed={};
     s.preparing=true;
     deal();render();
+    if(s.stage>0)saveCheckpoint('prepare');
     openInventory();
   }
   function sprite(kind){
@@ -1230,6 +1334,7 @@
     allocations=entries.map(entry=>({...entry,draft:{maxHp:0,attack:0,defense:0,healing:0}}));
     $('levelUpTitle').textContent=s.outcome?t('레벨업 · 능력치 투자'):t('능력치 투자');
     $('statChanges').replaceChildren(...allocations.map(allocationTable));
+    if(s.outcome)saveCheckpoint('levelUp',entries);
     levelUp.showModal();
   }
   function allocationTable({id,before,after,draft}){
@@ -1324,6 +1429,7 @@
       if(s.outcome)continueAfterVictory();
       return;
     }
+    if(s.outcome)saveCheckpoint('promotion',promotionQueue);
     const dialog=$('promotion');
     $('promotionTitle').textContent=party[id].name+' · '+elements[party[id].element][1]+t(' 속성 전직');
     party[id].jobs.forEach((key,i)=>{
@@ -1358,9 +1464,8 @@
     s.bag[key]=(s.bag[key] ?? 0)+1;
     return log(()=>t('전리품 · ')+itemName(items[key])+t(' 1개 획득 (보유 ')+s.bag[key]+t('개)'));
   }
-  function finish(outcome){
-    if(s.outcome)return;
-    s.outcome=outcome;
+  function renderResult(){
+    const outcome=s.outcome;
     const enc=encounters[s.stage], next=encounters[s.stage+1];
     const record=isEnglish?'Ch. '+chapterNumber()+' · Stage '+chapterStep()+' · '+enc.foe+' · '+exchanges(s.exchange)+' in '+s.round+' round'+(s.round===1?'':'s'):chapterNumber()+'장 '+chapterStep()+'단계 · '+enc.foe+' · '+s.round+'턴 (총 '+s.exchange+'공방)';
     let info;
@@ -1371,17 +1476,26 @@
     }else if(outcome==='win'){
       info=[record,t('제2장 완료 · 풀려난 나룻배'),t('용왕이 물러나고 뱃줄이 느슨해진다. 소린이 어머니에게 손을 내민다.'),t('배를 물에 띄운다')];
     }else{
-      info=[record,t('전투 패배'),t('일행이 쓰러졌습니다. 다시 도전하면 청죽림의 길목에서 시작합니다.'),t('다시 도전')];
+      info=[record,t('전투 패배'),t('일행이 쓰러졌습니다.'),t('첫 화면으로')];
     }
     ['resultStep','resultName','resultText','next'].forEach((k,i)=>$(k).textContent=info[i]);
-    const {rewards,levelUps}=outcome==='lose'?{rewards:[],levelUps:[]}:awardVictoryXP();
-    if(outcome!=='lose'){
-      const loot=awardWeaponDrop();
-      rewards.push(loot);
-    }
-    $('rewards').replaceChildren(...rewards.map(line=>{
-      const row=document.createElement('li');row.textContent=line;return row;
+    $('rewards').replaceChildren(...(s.rewards || []).map(entry=>{
+      const row=document.createElement('li');row.textContent=entry[language];return row;
     }));
+    $('saveStatus').textContent=outcome==='lose'?'':t(saveMessage);
+  }
+  function finish(outcome){
+    if(s.outcome)return;
+    s.outcome=outcome;
+    let levelUps=[];
+    s.rewards=[];
+    if(outcome!=='lose'){
+      const award=awardVictoryXP();
+      levelUps=award.levelUps;
+      awardWeaponDrop();
+      s.rewards=s.history.slice(0,award.rewards.length+1).reverse();
+    }
+    renderResult();
     render();
     if(levelUps.length){
       openAllocation(levelUps);
@@ -1570,13 +1684,40 @@
   $('inventoryDone').onclick=()=>{
     inventory.close();
     if(s.preparing){
+      if(s.stage>0)saveCheckpoint('prepare');
       s.preparing=false;render();$('act').focus({preventScroll:true});
     }
   };
   for(const button of document.querySelectorAll('[data-restart]')){
     button.onclick=()=>$('restartJourney').showModal();
   }
-  $('confirmRestart').onclick=()=>window.location.reload();
+  journeyMenu.addEventListener('cancel',e=>e.preventDefault());
+  $('resumeJourney').onclick=resumeJourney;
+  $('newJourney').onclick=()=>{
+    readCheckpoint();
+    if(saveRevision!==null){$('restartJourney').showModal();return;}
+    journeyMenu.close();showHeroSelect(initialElement);
+  };
+  $('confirmRestart').onclick=()=>{
+    try{
+      localStorage.removeItem(saveKey);
+    }catch{
+      if(saveRevision!==null){
+        $('restartError').textContent=t('저장 공간을 사용할 수 없습니다.');
+        return;
+      }
+    }
+    $('restartError').textContent='';
+    saveRevision=null;savedJourney=null;saveMessage='';
+    for(const dialog of document.querySelectorAll('dialog[open]'))dialog.close();
+    s=null;party={};
+    showHeroSelect(initialElement);
+  };
+  window.addEventListener('storage',e=>{
+    if(journeyMenu.open && (e.key===saveKey || e.key===null)){
+      readCheckpoint();renderJourneyMenu();
+    }
+  });
   $('guide').onclick=()=>book.showModal();
   $('battleDetails').onclick=()=>$('details').showModal();
   book.querySelector('.close').onclick=$('return').onclick=()=>book.close();
@@ -1604,7 +1745,7 @@
     village:["물 위에 돌아온 마을","물안개가 걷히자 물 위로 기와지붕과 장터의 등불이 드러난다. 소린이 선착장 기둥에서 세 줄의 칼자국을 더듬는다. “맨 위의 금은 내가 그었어요. 엄마가 이제 혼자 노를 저어도 된다고 한 날이요.”","선착장을 건넌다"],
     reunion:["물새야, 여기 있었니","“물새야, 여기 있었니? 이 매듭 좀 잡아 다오.” 생선 광주리를 묶던 여인이 끈 한쪽을 내민다. 소린은 보지도 않고 매듭을 맨다. “엄마, 나 이제 혼자서도 배 몰아.” 여인이 소린의 굳은살 박인 손을 오래 쥔다.","어머니와 나루로 간다"],
     freed:["빈 배 한 척","소린이 배를 기둥에 바짝 댄다. “엄마, 이번엔 내가 태워 줄게.” 어머니가 광주리를 내려놓고 딸의 손을 잡는다. 그때 종루에서 밧줄이 팽팽하게 당겨진다.","종루를 돌아본다"],
-    repeat:["다시, 저녁 장터","뎅―. 붙잡았던 손이 비어 있다. 장터에서 어머니가 아까 그 광주리를 묶으며 부른다. “물새야, 여기 있었니? 이 매듭 좀 잡아 다오.” 소린의 손에는 방금 둘이 묶었던 끈이 아직 남아 있다.","처음부터 다시"]
+    repeat:["다시, 저녁 장터","뎅―. 붙잡았던 손이 비어 있다. 장터에서 어머니가 아까 그 광주리를 묶으며 부른다. “물새야, 여기 있었니? 이 매듭 좀 잡아 다오.” 소린의 손에는 방금 둘이 묶었던 끈이 아직 남아 있다.","첫 화면으로"]
   };
   const story=$('chapterStory');
   function renderStoryText(){
@@ -1615,6 +1756,7 @@
     $('storyNext').textContent=t(action);
   }
   function showStory(beat){
+    if(beat!=='opening')saveCheckpoint('story',beat);
     story.dataset.beat=beat;
     renderStoryText();
     if(!story.open)story.showModal();
@@ -1655,7 +1797,7 @@
     story.close();
     window.battleArt.endChapterScene();
     if(beat==='opening')start($('heroForm').elements.affinity.value);
-    else if(beat==='repeat')showHeroSelect();
+    else if(beat==='repeat')showJourneyMenu();
     else nextStage();
   };
   $('heroForm').onchange=renderStarter;
@@ -1666,13 +1808,13 @@
     showStory('opening');
   };
   $('heroSelect').addEventListener('cancel',e=>e.preventDefault());
-  $('next').onclick=()=>{
-    result.close();
+  function advanceFromResult(){
     const beat=encounters[s.stage].afterStory;
     if(s.outcome!=='lose' && beat)showStory(beat);
     else if(s.outcome==='advance')nextStage();
-    else showHeroSelect();
-  };
+    else showJourneyMenu();
+  }
+  $('next').onclick=()=>{result.close();advanceFromResult();};
   function renderGuide(){
     $('dropRates').textContent=t('일반 장비 ')+weaponDropRates.common+t('%, 희귀 장비 ')+weaponDropRates.rare+t('%, 미획득 ')+(100-weaponDropRates.common-weaponDropRates.rare)+'%';
     document.querySelector('.guide-elements').innerHTML=keys.map(key=>'<span>'+elementIcon(key)+elements[key][0]+' '+elements[key][1]+'</span>').join('');
@@ -1680,7 +1822,8 @@
   document.addEventListener('game-language-change',()=>{
     useCatalog(document.documentElement.lang);
     renderGuide();
-    if(story.open)renderStoryText();
+    if(journeyMenu.open)renderJourneyMenu();
+    else if(story.open)renderStoryText();
     else if($('heroSelect').open)renderStarter();
     else if(s){
       refreshRoster();
@@ -1689,5 +1832,5 @@
     }
   });
   renderGuide();
-  showHeroSelect(initialElement);
+  showJourneyMenu();
 })();

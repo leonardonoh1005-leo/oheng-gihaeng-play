@@ -938,3 +938,8 @@ button.path-arrow{
 .restart-actions{display:flex;gap:8px;margin-top:16px}
 .restart-actions button{flex:1}
 .restart-actions .primary{margin:0;width:auto}
+
+#journeyMenu{width:min(400px,92vw)}
+#journeyMenu .primary,#newJourney{width:100%;margin-top:8px}
+#savedJourneyInfo{white-space:pre-line}
+#saveStatus{font-size:.85em}
