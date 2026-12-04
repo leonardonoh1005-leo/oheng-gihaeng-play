@@ -1,6 +1,7 @@
 // English UI strings. Combat state and item keys are independent of the display language.
 (()=>{
   const english={
+  "첫 턴의 무료 패는 두 번 모두 상생해 슬롯 위력 200%로 시작합니다. 목 활은 토 속성 석갑수에게 피해 1.5배를 줍니다.": "In round one, both free hands start at 200% slot power with two feeding links. A Wood Bow deals 1.5× damage to the Earth golem.",
   "제2장 · 물 위에 돌아온 마을": "Chapter II · The Village on the Water",
   "산 아래 나루로": "Descend to the ferry",
   "뎅―. 붙잡았던 손이 비어 있다. 장터에서 어머니가 아까 그 광주리를 묶으며 부른다. “물새야, 여기 있었니? 이 매듭 좀 잡아 다오.” 소린의 손에는 방금 둘이 묶었던 끈이 아직 남아 있다.": "A bell tolls. Sorin is holding empty air. Back at her stall, her mother is tying up the same basket. “There you are, Little Tern. Hold this knot for me.” In her palm Sorin still holds the cord they tied together.",

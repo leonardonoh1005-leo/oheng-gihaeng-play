@@ -10,7 +10,7 @@
     };
     const encounters = [
       {stop:t('길목'),area:t('청죽림의 길목'),foe:t('산길 늑대'),element:'metal',hp:16,xp:12,attacks:[[t('발톱 할퀴기'),2],[t('도약 물기'),3]]},
-      {stop:t('돌문'),area:t('돌문 고갯길'),foe:t('석갑수'),element:'earth',hp:46,xp:20,attacks:[[t('돌주먹'),6],[t('내려찍기'),10],[t('몸통 박치기'),5]]},
+      {stop:t('돌문'),area:t('돌문 고갯길'),foe:t('석갑수'),element:'earth',hp:36,xp:20,attacks:[[t('돌주먹'),4],[t('내려찍기'),7],[t('몸통 박치기'),5]]},
       {stop:t('녹음'),area:t('녹음 숲길'),foe:t('가시뿔 사슴'),element:'wood',hp:60,xp:24,attacks:[[t('앞발 차기'),7],[t('가시뿔 돌진'),11],[t('가지 휘두르기'),8]]},
       {stop:t('월담'),area:t('월담 여울'),foe:t('월담 이무기'),element:'water',hp:76,xp:28,attacks:[[t('물결 치기'),8],[t('꼬리 후려치기'),10],[t('급류 물어뜯기'),12]]},
       {stop:t('봉화'),area:t('봉화대 정상'),foe:t('적염호'),element:'fire',boss:true,hp:106,xp:36,attacks:[[t('잿불 발톱'),9],[t('화염 송곳니'),12],[t('불길 도약'),14]],solo:[t('홍련 포효'),13],afterStory:'beacon'},
@@ -268,7 +268,10 @@
   }
   function deal(){
     if(s.stage===0 && s.exchange===1)s.hand=openingHand(party[s.protagonist].element);
-    else if(s.exchange===1){
+    else if(s.stage===1 && s.round===1){
+      const first=party[s.actor].element, second=feeds[first];
+      s.hand=[first,second,feeds[second]];
+    }else if(s.exchange===1){
       const element=party[s.actor].element;
       s.hand=[feeds[element],element,element];
     }
@@ -430,10 +433,7 @@
     s.hp[recruit]=growthStats(recruit).maxHp-(ally.wound ?? 0);
     s.equipped[recruit]=initialLoadout(ally.gear);
     s.bag[ally.gear]=(s.bag[ally.gear] ?? 0)+1;
-    if(!s.outcome){
-      s.actor=recruit;
-      s.move=elementRoles[ally.element]==='공격'?'attack':'guard';
-    }
+    if(!s.outcome)s.actor=recruit;
     refreshRoster();
     log(()=>ally.name+t(' 합류 · ')+elements[ally.element][1]+t(' 기운 · ')+moveLabels[ally.gear]);
     showArrival(recruit);
@@ -633,6 +633,9 @@
     $('inventoryContext').textContent=s.preparing
       ?encounters[s.stage].area+' · '+encounters[s.stage].foe+' ('+elements[encounters[s.stage].element][1]+') · '+(isEnglish?'Drag gear onto its slot or tap to compare.':'장비 그림을 슬롯에 끌어 놓거나 눌러서 비교하세요.')
       :t('전투 중에는 장착한 장비가 고정됩니다.');
+    if(s.stage===1 && s.preparing){
+      $('inventoryContext').textContent+=' '+t('첫 턴의 무료 패는 두 번 모두 상생해 슬롯 위력 200%로 시작합니다. 목 활은 토 속성 석갑수에게 피해 1.5배를 줍니다.');
+    }
     $('inventoryDone').textContent=s.preparing?t('장착 확정 · 전투 시작'):t('전장으로 돌아가기');
     const target=$('absorbMember');
     target.replaceChildren(...Object.keys(s.hp).map(id=>new Option(memberLabel(id),id)));
