@@ -1481,7 +1481,7 @@
     window.battleArt.set(s.stage,s.vines,Object.fromEntries(Object.keys(s.equipped).map(id=>[id,combatGear(id)])),s.hp,soloNotice?marked:null,s.job,selected,s.elementTrace);
   }
   function toggle(i){if(inputLocked())return;s.locks[i]=!s.locks[i];render();}
-  // Unlock audio on the spin gesture for the moving reel and its landing chime.
+  // Unlock audio on a spin or action gesture before its delayed effects.
   let reelAudio=null;
   function prepareReelAudio(){
     const Audio=window.AudioContext || window.webkitAudioContext;
@@ -1519,7 +1519,7 @@
     }
     requestAnimationFrame(follow);
   }
-  function playTripleCue(audio,element){
+  function playTripleCue(audio,element,phase){
     const start=audio.currentTime;
     function strike(source,offset,duration,volume,filter=null){
       const at=start+offset, end=at+duration;
@@ -1555,6 +1555,41 @@
       filter.frequency.exponentialRampToValueAtTime(to,start+offset+duration);
       strike(source,offset,duration,volume,filter);
     }
+    if(phase==='impact'){
+      switch(element){
+        case 'wood':
+          // The stems catch, then leaves rustle as the vines close.
+          tone(0,.10,380,230,.20,'triangle');
+          noise(0,.29,2600,880,.23);
+          noise(.12,.15,3700,1050,.16);
+          break;
+        case 'fire':
+          tone(0,.24,205,58,.28);
+          noise(0,.32,6900,490,.50);
+          for(const at of [.056,.14,.23])noise(at,.045,7200,1300,.23);
+          break;
+        case 'earth':
+          for(const at of [0,.052,.106]){
+            tone(at,.28,165,64,.19);
+            noise(at,.17,1580,210,.20);
+          }
+          break;
+        case 'metal':
+          // Two blade edges meet, leaving a short metallic ring.
+          tone(0,.32,980,950,.15);
+          tone(.032,.42,1520,1460,.095);
+          tone(.032,.24,3020,2970,.055);
+          noise(.032,.054,6900,1900,.20);
+          break;
+        case 'water':
+          tone(0,.13,560,1210,.16);
+          noise(0,.40,1900,650,.09);
+          tone(.09,.36,780,1140,.085);
+          tone(.23,.30,1160,1560,.06);
+          break;
+      }
+      return;
+    }
     switch(element){
       case 'wood':
         // Three hollow taps, each with a short, higher wooden resonance.
@@ -1589,12 +1624,12 @@
         break;
     }
   }
-  async function soundTriple(element,ready){
+  async function soundTriple(element,ready,phase='reveal'){
     if(!ready)return;
     const landed=performance.now();
     const audio=await ready;
     if(!audio || audio.state!=='running' || document.hidden || performance.now()-landed>180)return;
-    playTripleCue(audio,element);
+    playTripleCue(audio,element,phase);
   }
   async function reroll(){
     if(inputLocked()||!heroCanReroll()||s.locks.every(Boolean))return;
@@ -1833,7 +1868,7 @@
     if(inputLocked()||!canAct(s.actor))return;
     if(s.move==='cover' && !canCover(s.actor))return;
     if(s.move==='skill' && !canUseSkill())return;
-    const nextDealAudio=prepareReelAudio();
+    const actionAudio=prepareReelAudio();
     const hand=evaluateHand(s.hand);
     const forecasts=inBothLanguages(()=>forecast(hand));
     const f=forecasts[language];
@@ -1847,6 +1882,7 @@
       if(f.triple){
         const receiver=f.triple==='water'?f.healTarget:f.triple==='earth'?s.actor:'enemy';
         window.battleArt.showTriple(f.triple,receiver);
+        soundTriple(f.triple,actionAudio,'impact');
       }
       s.enemy=Math.max(0,s.enemy-f.damage);
       if(f.vineHit){
@@ -1961,7 +1997,7 @@
     }
     render();
     const dealtTriple=tripleElement(s.hand);
-    if(dealtTriple)soundTriple(dealtTriple,nextDealAudio);
+    if(dealtTriple)soundTriple(dealtTriple,actionAudio);
   }
   slotButtons.forEach((btn,i)=>btn.onclick=()=>toggle(i));
   actors.onclick=event=>{
