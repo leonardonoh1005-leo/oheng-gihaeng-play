@@ -6,7 +6,7 @@
   const bg = document.createElement('canvas');
   const art = bg.getContext('2d');
   let width = 640, stage = 0, vines = false, motion = null, frame = 0;
-  let vineHit=null, elementTrace=null, elementLink=null;
+  let vineHit=null, elementTrace=null, elementLink=null, tripleImpact=null;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const ground = 116;
   function random(seed) {
@@ -878,6 +878,81 @@
     }
     ctx.restore();
   }
+  // All five silhouettes are drawn relative to the receiver's feet.
+  function drawTriple(element,x,y,time){
+    ctx.save();
+    ctx.translate(Math.round(x),Math.round(y));
+    ctx.globalAlpha=1-ease(progress(time,.70,1));
+    const rise=ease(progress(time,0,.33));
+    switch(element){
+      case 'wood':
+        for(const side of [-1,1]){
+          ctx.save();ctx.scale(side,1);
+          const top=-33*rise, tip=21-9*rise;
+          ctx.beginPath();ctx.moveTo(10,1);ctx.bezierCurveTo(30,-6,25,top+10,tip,top);
+          ctx.strokeStyle='#29472e';ctx.lineWidth=5;ctx.stroke();
+          ctx.strokeStyle='#92ca58';ctx.lineWidth=2.5;ctx.stroke();
+          for(let i=0;i<3;i++){
+            const lx=tip+Math.sin(i*1.1)*7, ly=top+(2+i*8)*rise;
+            poly(ctx,[[lx,ly],[lx+3,ly-5*rise],[lx+11,ly-7*rise],[lx+8,ly],[lx,ly+2]],'#b8eb72');
+            line(ctx,lx,ly+1,lx+8,ly-5*rise,'#578b47');
+          }
+          ctx.restore();
+        }
+        break;
+      case 'fire':
+        ctx.translate(-3,-16);
+        for(let i=0;i<9;i++){
+          ctx.save();ctx.rotate(i*Math.PI*2/9);
+          const r=3+15*rise+7*time, tip=r+6+(i%3)*3;
+          poly(ctx,[[-5,r-9],[-7,r+2],[-2,r],[1,tip],[4,r+4],[6,r-6]],'#eb5329');
+          poly(ctx,[[-3,r-8],[-3,r],[0,r-2],[1,tip-4],[3,r-4]],'#ffbe46');
+          rect(ctx,1,tip+2+6*time,2,3,'#ffdc76');
+          ctx.restore();
+        }
+        facet(0,0,11*(1-time),'#fff4c2','#ffb63d');
+        break;
+      case 'earth':
+        ripple(1,1,11+13*rise,'#e9bd71');
+        for(let i=0;i<3;i++){
+          const bx=6+i*6, top=1-(16+i*7)*ease(progress(time,.05*i,.28+.05*i));
+          poly(ctx,[[bx-3,1],[bx-5,top+4],[bx,top],[bx+5,top+3],[bx+5,1]],'#886747');
+          poly(ctx,[[bx,top],[bx+5,top+3],[bx+5,1],[bx+1,1]],'#b68b56');
+          line(ctx,bx-4,top+4,bx,top,'#ffe4a0',2);
+          line(ctx,bx,top+6,bx+1,top+11,'#e0b66c');
+        }
+        break;
+      case 'metal':
+        ctx.translate(-8,-17);
+        for(const side of [-1,1]){
+          ctx.save();ctx.rotate(side*(.28+.50*rise));
+          poly(ctx,[[-3,9],[-2,-13],[0,-22],[3,-13],[3,9]],'#7f9eae');
+          poly(ctx,[[0,-22],[3,-13],[2,8],[0,9]],'#e1f8ff');
+          rect(ctx,-6,8,12,3,'#d9b870');rect(ctx,-1,11,3,6,'#5a5454');
+          ctx.restore();
+        }
+        for(const side of [-1,1]){
+          const r=10+13*rise;
+          line(ctx,side*r,-1,side*(r+6),-4,'#d7f7ff',2);
+        }
+        break;
+      case 'water':
+        ripple(0,1,10+8*rise,'#7bdded');
+        for(let i=0;i<3;i++){
+          const angle=time*Math.PI*2+i*2*Math.PI/3;
+          ctx.beginPath();
+          for(let j=0;j<=16;j++){
+            const p=j/16, a=angle+p*2.2;
+            const px=Math.cos(a)*14, py=-4-22*p+3*Math.sin(a);
+            if(j===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);
+          }
+          ctx.strokeStyle=i===1?'#53bad2':'#a4eef6';ctx.lineWidth=2;ctx.stroke();
+          facet(Math.cos(angle+2.2)*14,-29+3*Math.sin(angle+2.2),3,'#61d1ea','#e4fcff');
+        }
+        break;
+    }
+    ctx.restore();
+  }
   function draw(now){
     ctx.clearRect(0,0,canvas.width,canvas.height);
     const t=reduced.matches?0:now/700, foeX=width*.73;
@@ -894,7 +969,9 @@
     const recoil=pose && !casting?5*Math.sin(Math.PI*progress(time,1,1.5)):0;
     if(combatPopup && now-combatPopup.start>=760)combatPopup=null;
     if(enemyPopup && now-enemyPopup.start>=760)enemyPopup=null;
-    let markerHead,popupHead;
+    const tripleAge=tripleImpact?now-tripleImpact.start:0;
+    if(tripleAge>=780)tripleImpact=null;
+    let markerHead,popupHead,tripleFeet;
     function drawMember(id){
       const yeon=id==='yeon', active=id===actor;
       const covering=active && protectedActor, fallen=partyHp[id]<=0;
@@ -906,6 +983,7 @@
       if(id===selectedActor && !fallen)selectionRing(Math.round(x),y);
       fighter(ctx,Math.round(x),y,id,partyJobs[id],equipment[id],moving,t);
       const headY=y-(outfits[partyJobs[id]]?.height ?? 36)-Math.round((moving?.jump ?? 0)+Math.abs(moving?.stride ?? 0)*.6);
+      if(id===tripleImpact?.receiver)tripleFeet=[x,y-(moving?.jump ?? 0)];
       if(id===markedTarget)markerHead=[Math.round(x),headY];
       if(id===combatPopup?.receiver)popupHead=[Math.round(x),headY];
     }
@@ -923,6 +1001,10 @@
     }
     if(elementTrace)drawElementTrace(elementTrace,beastX,beastY,t);
     if(elementLink)drawElementLink(now,beastX,beastY);
+    if(tripleImpact){
+      if(tripleImpact.receiver==='enemy')tripleFeet=[beastX,beastY];
+      if(tripleFeet)drawTriple(tripleImpact.element,...tripleFeet,reduced.matches ? .48 : Math.max(0,tripleAge/780));
+    }
     if(combatPopup && !popupHead){
       // Keep the number at the point of impact after a defeated fighter disappears.
       const x=combatPopup.protectedActor && !reduced.matches?
@@ -1092,7 +1174,7 @@
     set(s,v,equipped,hp,target,jobs,selected,trace){
       partyHp={...hp};equipment=equipped;markedTarget=target;partyJobs=jobs;
       selectedActor=selected;
-      if(stage!==s){stage=s;vineHit=null;elementLink=null;background();}
+      if(stage!==s){stage=s;vineHit=null;elementLink=null;tripleImpact=null;background();}
       elementTrace=trace;
       vines=v;
     },
@@ -1156,6 +1238,7 @@
       motion=reduced.matches?null:{kind,actor,impactDelay,protectedActor,healTarget,wardTarget,start:performance.now()};
     },
     showElementLink(from,element,actor){elementLink={from,element,actor,start:performance.now()};},
+    showTriple(element,receiver){tripleImpact={element,receiver,start:performance.now()};},
     showVineHit(kind){vineHit={kind,start:performance.now()};},
     showDamage(receiver,amount,{blocked=0,match=null,protectedActor=null}={}){
       const damage=amount?'−'+amount:'0';

@@ -1715,6 +1715,10 @@
     pendingSupport=null;
     if(f.traitLabel)log(()=>turnLabel()+' · '+actor.name+' · '+forecasts[language].traitLabel);
     const applyAllyImpact=()=>{
+      if(f.triple){
+        const receiver=f.triple==='water'?f.healTarget:f.triple==='earth'?s.actor:'enemy';
+        window.battleArt.showTriple(f.triple,receiver);
+      }
       s.enemy=Math.max(0,s.enemy-f.damage);
       if(f.vineHit){
         s.vines=f.vinesAfter;
