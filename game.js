@@ -202,7 +202,6 @@
     }
   }
   function itemName(item){
-    if(item.kind==='unarmed')return isEnglish?'Unarmed':'맨손';
     if(!item.kind)return item.name;
     return t(item.grade)+' '+moveLabels[item.kind]+(item.level>1?' Lv.'+item.level:'');
   }
@@ -213,7 +212,6 @@
     if(item.kind==='sword')return t('금 패로 강철 베기 · 기본 위력 +')+item.slashBonus;
     if(item.kind==='shield')return t('방어할 때 체력 ')+item.guardHeal+t(' 회복 · 수 패 회복과 합산');
     if(item.kind==='armor')return t('방어할 때 방어량 +')+item.guardBlock+t(' · 토 패 방어량과 합산');
-    if(item.kind==='unarmed')return isEnglish?'Basic strike':'기본 타격';
     return item.description;
   }
   const inventory=$('inventory');
@@ -385,12 +383,15 @@
   }
   function saveCheckpoint(screen,detail=null){
     const members=Object.fromEntries(Object.entries(party).map(([id,member])=>[id,member.element]));
+    writeCheckpoint({version:1,screen,detail,members,state:{...s,acted:[...s.acted]}});
+  }
+  function writeCheckpoint(record){
     try{
       if(localStorage.getItem(saveKey)!==saveRevision){
         saveMessage='다른 탭에서 저장 기록이 변경되었습니다.';
         return;
       }
-      const value=JSON.stringify({version:1,screen,detail,members,state:{...s,acted:[...s.acted]}});
+      const value=JSON.stringify(record);
       localStorage.setItem(saveKey,value);
       saveRevision=value;
       saveMessage='이 브라우저에 자동 저장됨';
@@ -423,6 +424,9 @@
     const {state,members,screen,detail}=savedJourney;
     s={...state,acted:new Set(state.acted)};
     party=Object.fromEntries(Object.entries(members).map(([id,element])=>[id,createMember(id,element)]));
+    restoreEquipment();
+    s.supportId=party[s.supportId] && s.supportId!==s.protagonist && s.hp[s.supportId]>0?s.supportId:null;
+    s.supportUsed=s.supportUsed===true;
     journeyMenu.close();
     refreshRoster();
     render();
@@ -508,7 +512,7 @@
     const protagonist='hero';
     party={[protagonist]:createMember(protagonist,element)};
     $('effect').textContent='';
-    s={protagonist,job:{},stage:0,round:1,exchange:1,markedTarget:null,coverer:null,bag:{bow:1,spear:1,sword:1,shield:1,armor:1,token:1},equipped:{[protagonist]:initialLoadout(party[protagonist].gear)},yeonCoverUses:1,roundGuard:{},acted:new Set(),hp:{[protagonist]:baseStats.maxHp},heroQi:30,enemy:encounters[0].hp,vines:0,move:'attack',actor:protagonist,phase:null,outcome:'',history:[]};
+    s={protagonist,job:{},stage:0,round:1,exchange:1,markedTarget:null,coverer:null,supportId:null,supportUsed:false,bag:{[party[protagonist].gear]:1,token:1},equipped:{[protagonist]:{weapon:party[protagonist].gear}},yeonCoverUses:1,roundGuard:{},acted:new Set(),hp:{[protagonist]:baseStats.maxHp},heroQi:30,enemy:encounters[0].hp,vines:0,move:'attack',actor:protagonist,phase:null,outcome:'',history:[]};
     s.growth={[protagonist]:newGrowth(1)};
     refreshRoster();
     log(()=>t('홀로 청죽림에 들어섰다. ')+party[protagonist].name+' · '+elements[element][1]+t(' 기운'));
@@ -516,6 +520,8 @@
   }
   function nextStage(){
     s.stage++;
+    s.supportUsed=false;
+    if(!s.hp[s.supportId])s.supportId=null;
     const enc=encounters[s.stage];
     s.round=1;s.exchange=1;s.markedTarget=null;s.coverer=null;s.roundGuard={};s.acted.clear();s.enemy=enc.hp;s.vines=0;s.move='attack';s.actor=Object.keys(s.hp).find(id=>s.hp[id]>0);s.outcome='';
     for(const id of Object.keys(s.hp)){
@@ -555,7 +561,7 @@
     party[recruit]=ally;
     s.growth[recruit]=newGrowth(Math.max(1,recruitmentLevel()-2));
     s.hp[recruit]=growthStats(recruit).maxHp-(ally.wound ?? 0);
-    s.equipped[recruit]=initialLoadout(ally.gear);
+    s.equipped[recruit]={weapon:ally.gear};
     s.bag[ally.gear]=(s.bag[ally.gear] ?? 0)+1;
     if(!s.outcome && !s.afterRecruit)s.actor=recruit;
     refreshRoster();
@@ -579,7 +585,7 @@
     $('travelTogether').textContent=t('일행에 맞이하기');
     $('arrival').showModal();
     const traveler=Object.keys(s.hp).find(member=>member!==id && s.hp[member]>0);
-    window.battleArt.arrival($('arrivalScene'),traveler,s.job[traveler],outfitGear(traveler),id,items[ally.gear]);
+    window.battleArt.arrival($('arrivalScene'),traveler,s.job[traveler],combatGear(traveler),id,items[ally.gear]);
   }
   function prepareBattle(){
     s.skillUsed={};
@@ -589,21 +595,33 @@
     openInventory();
   }
   function sprite(kind){
-    if(kind==='unarmed')return '<span aria-hidden="true">✊</span>';
     return '<span aria-hidden="true" class="game-sprite sprite-'+kind+'"></span>';
   }
   let inventoryOwner, inspectedItem, comparing=null, absorptionResult=null;
-  function slotForGear(item){return item.kind==='armor'?'armor':'weapon';}
-  function initialLoadout(key){return {[slotForGear(items[key])]:key};}
-  function wornKey(id,key){return s.equipped[id][slotForGear(items[key])];}
-  function activeKey(id){return s.equipped[id].weapon || s.equipped[id].armor;}
-  function inspectedDefault(id){return activeKey(id) || Object.keys(s.bag).find(key=>s.bag[key]>0 && items[key].kind);}
-  const unarmed={kind:'unarmed',bonus:0};
-  function combatGear(id){return items[activeKey(id)] || unarmed;}
-  function outfitGear(id){return {...combatGear(id),wornArmor:items[s.equipped[id].armor]};}
-  function meetsGearRequirement(id,kind){
-    return !kind || items[s.equipped[id][kind==='armor'?'armor':'weapon']]?.kind===kind;
+  function restoreEquipment(){
+    // The bag includes worn copies. Reserve legal loadouts before reassigning legacy gear.
+    const spare={...s.bag};
+    const loadouts={};
+    for(const [id,old] of Object.entries(s.equipped)){
+      const key=Object.values(old).find(key=>items[key]?.kind===party[id].gear && spare[key]>0);
+      if(key){loadouts[id]={weapon:key};spare[key]--;}
+    }
+    for(const [id,member] of Object.entries(party)){
+      if(loadouts[id])continue;
+      const candidates=Object.keys(spare).filter(key=>spare[key]>0 && items[key].kind===member.gear);
+      const ranks={'일반':0,'희귀':1,'영웅':2};
+      candidates.sort((a,b)=>ranks[items[b].grade]-ranks[items[a].grade] || items[b].level-items[a].level);
+      const key=candidates[0] || member.gear;
+      if(candidates.length)spare[key]--;
+      else s.bag[key]=(s.bag[key] || 0)+1;
+      loadouts[id]={weapon:key};
+    }
+    s.equipped=loadouts;
   }
+  function activeKey(id){return s.equipped[id].weapon;}
+  function compatible(id,item){return item?.kind===party[id].gear;}
+  function combatGear(id){return items[activeKey(id)];}
+  function meetsGearRequirement(id,kind){return !kind || combatGear(id).kind===kind;}
   function renderProfile(){
     const id=inventoryOwner, growth=s.growth[id], person=party[id];
     const roster=$('profileRoster');
@@ -623,18 +641,12 @@
     $('profileXP').max=nextLevelXP(growth.level);
     $('profileXP').value=growth.xp;
     $('profileXPText').textContent=growth.xp+' / '+nextLevelXP(growth.level);
-    window.battleArt.previewOutfit($('profilePortrait'),id,s.job[id],outfitGear(id));
-    const slots=[['helmet','헬멧'],['weapon','무기'],['armor','방어구'],['boots','신발'],['item','아이템']];
-    $('profileSlots').innerHTML=slots.map(([slot,label])=>{
-      const key=s.equipped[id][slot], gear=items[key], filled=Boolean(gear);
-      const art=filled?sprite(gear.kind):'<i class="slot-silhouette" aria-hidden="true"></i>';
-      const name=filled?itemName(gear)+(gear.level===1?' · Lv.1':''):t('빈 슬롯');
-      const tag=filled?'button':'div';
-      return '<'+tag+(filled?' type="button" data-item="'+key+'"':'')+' class="profile-slot" data-slot="'+slot+'" data-filled="'+filled+'" data-grade="'+(filled?gear.grade:'')+'">'+
-        '<small>'+t(label)+'</small>'+art+'<b>'+name+'</b></'+tag+'>';
-    }).join('');
+    window.battleArt.previewOutfit($('profilePortrait'),id,s.job[id],combatGear(id));
+    const key=activeKey(id), gear=items[key];
+    $('profileSlots').innerHTML='<button type="button" data-item="'+key+'" class="profile-slot" data-slot="weapon" data-filled="true" data-grade="'+gear.grade+'"><small>'+t('전용 무기')+'</small>'+
+      sprite(gear.kind)+'<b>'+itemName(gear)+(gear.level===1?' · Lv.1':'')+'</b></button>';
     const stats=growthStats(id);
-    const armorBlock=items[s.equipped[id].armor]?.guardBlock ?? 0;
+    const armorBlock=gear.guardBlock ?? 0;
     $('profileStats').innerHTML=Object.entries(statLabels).map(([key,label])=>{
       const bonus=key==='defense' && armorBlock?' <small class="gear-delta gain" title="'+t('방어구')+'">+'+armorBlock+'</small>':'';
       return '<div><dt>'+label+'</dt><dd>'+stats[key]+bonus+'</dd></div>';
@@ -645,7 +657,7 @@
     const member=event.target.closest('button[data-owner]');
     if(!member)return;
     inventoryOwner=member.dataset.owner;
-    inspectedItem=inspectedDefault(inventoryOwner);
+    inspectedItem=activeKey(inventoryOwner);
     comparing=null;
     absorptionResult=null;
     renderInventory(inventoryOwner);
@@ -663,7 +675,7 @@
   function gearProfile(id,item){
     const element=weaponElements[item.kind];
     return elementIcon(element)+elements[element][1]+' · '+t(elementRoles[element])+' · Lv.'+item.level+
-      '<br>'+party[id].name+' · '+t('기본 공격력')+' '+basicGearAttack(id,item.kind==='armor'?combatGear(id):item)+
+      (compatible(id,item)?'<br>'+party[id].name+' · '+t('기본 공격력')+' '+basicGearAttack(id,item):'')+
       ' ('+(isEnglish?'Gear bonus':'장비 보너스')+' +'+item.bonus+')';
   }
   function gearStatRows(id,current,candidate){
@@ -690,7 +702,8 @@
       (delta>0?'+':'−')+Math.abs(delta)+'</b>';
   }
   function gearChangeSummary(id,candidate){
-    const current=items[s.equipped[id][slotForGear(candidate)]];
+    if(!compatible(id,candidate))return '<div class="gear-comparison">'+elements[weaponElements[candidate.kind]][1]+' · '+t('해당 오행 전용')+'</div>';
+    const current=combatGear(id);
     if(current===candidate)return '<div class="gear-comparison">'+t('현재 장착')+' · '+party[id].name+'</div>';
     const changes=gearStatRows(id,current,candidate).filter(([,from,to])=>from!==to);
     const rows=changes.map(([label,from,to])=>
@@ -745,7 +758,7 @@
   window.addEventListener('resize',hideItemTip);
   function openInventory(id=s.actor){
     inventoryOwner=id;
-    inspectedItem=inspectedDefault(inventoryOwner);
+    inspectedItem=activeKey(inventoryOwner);
     comparing=null;
     absorptionResult=null;
     $('profileRoster').replaceChildren();
@@ -753,11 +766,45 @@
     inventory.showModal();
     inventory.scrollTop=0;
   }
+  function renderSupportPicker(){
+    const picker=$('supportPicker'), select=$('supportChoice');
+    picker.hidden=!party.yeon;
+    if(picker.hidden)return;
+    const allies=Object.keys(party).filter(id=>id!==s.protagonist && s.hp[id]>0);
+    select.replaceChildren(new Option(t('지원 없음'),''),...allies.map(id=>
+      new Option(party[id].name+' · '+elements[party[id].element][1],id)));
+    select.value=s.hp[s.supportId]>0?s.supportId:'';
+    select.disabled=s.supportUsed || !allies.length;
+    $('applySupport').disabled=true;
+    $('supportUses').textContent=t('이번 스테이지 변경')+' '+(s.supportUsed?'0/1':'1/1');
+  }
+  $('supportChoice').onchange=()=>{
+    $('applySupport').disabled=s.supportUsed || $('supportChoice').value===(s.supportId || '');
+  };
+  $('applySupport').onclick=()=>{
+    const id=$('supportChoice').value || null;
+    if(!inventory.open || rolling || s.phase || s.outcome || s.supportUsed || id===s.supportId ||
+       (id && (id===s.protagonist || !party[id] || !s.hp[id])))return;
+    s.supportId=id;
+    s.supportUsed=true;
+    // A battle resumes from its preparation checkpoint. Keep its roster choice and spent use there too.
+    if(s.preparing && s.stage>0)saveCheckpoint('prepare');
+    else if(saveRevision){
+      const checkpoint=JSON.parse(saveRevision);
+      if(checkpoint.screen==='prepare' && checkpoint.state.stage===s.stage){
+        checkpoint.state.supportId=id;
+        checkpoint.state.supportUsed=true;
+        writeCheckpoint(checkpoint);
+      }
+    }
+    renderSupportPicker();
+    render();
+  };
   function renderInventory(absorbOwner=$('absorbMember').value){
     clearGearDrag();
     hideItemTip();
     $('inventoryContext').textContent=s.preparing
-      ?encounters[s.stage].area+' · '+encounters[s.stage].foe+' ('+elements[encounters[s.stage].element][1]+') · '+(isEnglish?'Drag gear onto its slot or tap to compare.':'장비 그림을 슬롯에 끌어 놓거나 눌러서 비교하세요.')
+      ?encounters[s.stage].area+' · '+encounters[s.stage].foe+' ('+elements[encounters[s.stage].element][1]+') · '+(isEnglish?'Drag a matching weapon onto the slot or tap to compare.':'같은 오행의 무기를 슬롯에 끌어 놓거나 눌러서 비교하세요.')
       :t('전투 중에는 장착한 장비가 고정됩니다.');
     if(s.stage===1 && s.preparing){
       $('inventoryContext').textContent+=' '+t('첫 턴의 무료 패는 두 번 모두 상생해 슬롯 위력 200%로 시작합니다. 목 활은 토 속성 석갑수에게 피해 1.5배를 줍니다.');
@@ -770,13 +817,15 @@
     $('inventoryDone').disabled=Boolean(comparing);
     const roster=Object.keys(s.hp);
     renderProfile();
+    renderSupportPicker();
     $('bagItems').replaceChildren(...Object.entries(items).filter(([key])=>s.bag[key]>0).map(([key,item])=>{
       const row=document.createElement('li'),card=document.createElement('button');
       card.type='button';card.dataset.item=key;
-      if(s.preparing && s.hp[inventoryOwner]>0 && item.kind && wornKey(inventoryOwner,key)!==key)card.dataset.movable='true';
+      if(s.preparing && s.hp[inventoryOwner]>0 && compatible(inventoryOwner,item) && activeKey(inventoryOwner)!==key)card.dataset.movable='true';
       card.dataset.grade=item.grade || '';
+      if(item.kind && !compatible(inventoryOwner,item))card.classList.add('other-element');
       card.setAttribute('aria-pressed',key===inspectedItem);
-      const owners=roster.filter(id=>wornKey(id,key)===key).map(id=>party[id].name);
+      const owners=roster.filter(id=>activeKey(id)===key).map(id=>party[id].name);
       const ownership=owners.length?t(' 장착 · ')+owners.join(', '):'';
       card.setAttribute('aria-label',itemName(item)+' × '+s.bag[key]+ownership);
       card.innerHTML='<span class="item-art">'+sprite(item.kind || 'token')+'<b class="stack">×'+s.bag[key]+'</b></span><span class="item-caption">'+
@@ -792,11 +841,11 @@
     inspection.hidden=Boolean(comparing);
     if(comparing)renderComparison(comparing.id,comparing.key);
     else{
-      const item=items[inspectedItem], owners=roster.filter(id=>wornKey(id,inspectedItem)===inspectedItem);
+      const item=items[inspectedItem], owners=roster.filter(id=>activeKey(id)===inspectedItem);
       inspection.dataset.grade=item.grade || '';
       inspection.innerHTML=sprite(item.kind || 'token')+'<div><strong>'+itemName(item)+'</strong><p>'+itemEffect(item)+'</p><small>'+
         (item.kind?gearProfile(inventoryOwner,item):'')+(owners.length?'<br>'+t('현재 장착')+' · '+owners.map(id=>party[id].name).join(', '):'')+'</small>'+
-        (item.kind && inspectedItem!==wornKey(inventoryOwner,inspectedItem)?gearChangeSummary(inventoryOwner,item):'')+'</div>';
+        (item.kind && inspectedItem!==activeKey(inventoryOwner)?gearChangeSummary(inventoryOwner,item):'')+'</div>';
     }
     renderAbsorption();
   }
@@ -836,7 +885,7 @@
     if(!card || (event.pointerType==='touch' && !event.target.closest('.item-art')))return;
     const key=card.dataset.item;
     gearDrag={card,key,pointer:event.pointerId,x:event.clientX,y:event.clientY,active:false,
-      slot:$('profileSlots').querySelector('[data-slot="'+slotForGear(items[key])+'"]')};
+      slot:$('profileSlots').querySelector('[data-slot="weapon"]')};
   });
   window.addEventListener('pointermove',event=>{
     const drag=gearDrag;
@@ -876,8 +925,7 @@
     }
   },true);
   function absorptionPlan(id){
-    const slot=$('absorbSlot').value;
-    const key=s.equipped[id][slot], weapon=items[key];
+    const key=activeKey(id), weapon=items[key];
     const next=items[nextWeaponKey(weapon)];
     const owners=Object.values(s.equipped).flatMap(loadout=>Object.values(loadout));
     const materials=Object.keys(s.bag)
@@ -894,16 +942,6 @@
   }
   function renderAbsorption(){
     const id=$('absorbMember').value;
-    const slotSelect=$('absorbSlot'), prior=slotSelect.value;
-    slotSelect.replaceChildren(...['weapon','armor'].filter(slot=>s.equipped[id][slot]).map(slot=>
-      new Option(itemName(items[s.equipped[id][slot]]),slot)));
-    if(s.equipped[id][prior])slotSelect.value=prior;
-    if(!slotSelect.value){
-      $('absorbPreview').textContent=t('빈 슬롯');
-      for(const field of ['absorbEffect','absorbMaterials','absorbResult'])$(field).textContent='';
-      $('absorbWeapon').disabled=true;
-      return;
-    }
     const {weapon,next,available,consume}=absorptionPlan(id);
     $('absorbResult').textContent=absorptionResult?absorptionResult():'';
     const name=item=>t(item.grade)+' '+moveLabels[item.kind]+' Lv.'+item.level;
@@ -916,16 +954,16 @@
   }
   function absorbWeapon(){
     const id=$('absorbMember').value;
-    if(!inventory.open || !s.preparing || comparing || !s.hp[id] || !$('absorbSlot').value)return;
+    if(!inventory.open || !s.preparing || comparing || !s.hp[id])return;
     const {key,weapon,next,consume}=absorptionPlan(id);
     if(!next || consume.length!==absorptionCost)return;
     const nextKey=nextWeaponKey(weapon);
     for(const material of consume)s.bag[material]--;
     s.bag[key]--;
     s.bag[nextKey]=(s.bag[nextKey] ?? 0)+1;
-    s.equipped[id][slotForGear(weapon)]=nextKey;
+    s.equipped[id].weapon=nextKey;
     if(inspectedItem===key && (id===inventoryOwner || !s.bag[key]))inspectedItem=nextKey;
-    if(!s.bag[inspectedItem])inspectedItem=inspectedDefault(inventoryOwner);
+    if(!s.bag[inspectedItem])inspectedItem=activeKey(inventoryOwner);
     absorptionResult=()=>party[id].name+' · '+itemName(next)+(weapon.grade!==next.grade?t(' 승급'):t(' 성장'));
     log(absorptionResult);
     renderInventory();render();
@@ -933,12 +971,12 @@
   function inspectItem(key){
     const id=inventoryOwner;
     inspectedItem=key;
-    const canCompare=s.preparing && s.hp[id]>0 && items[key]?.kind && s.bag[key]>0 && key!==wornKey(id,key);
+    const canCompare=s.preparing && s.hp[id]>0 && compatible(id,items[key]) && s.bag[key]>0 && key!==activeKey(id);
     comparing=canCompare?{id,key}:null;
     renderInventory();
   }
   function renderComparison(id,key){
-    const current=items[wornKey(id,key)], candidate=items[key];
+    const current=items[activeKey(id)], candidate=items[key];
     $('compareTitle').textContent=party[id].name+t('의 장비 비교');
     const rows=[
       [t('장비'),current?itemName(current):t('빈 슬롯'),itemName(candidate)],
@@ -961,15 +999,14 @@
       ?(current?party[other].name+t('과 장비 교환'):isEnglish?'Equip from '+party[other].name:party[other].name+'에게서 가져와 장착'):t('후보 장비 장착');
   }
   function swapOwner(key){
-    const owners=Object.keys(s.hp).filter(id=>wornKey(id,key)===key);
+    const owners=Object.keys(s.hp).filter(id=>activeKey(id)===key);
     return owners.length>=s.bag[key]?owners[0]:null;
   }
   function equip(id,weapon){
-    if(!s.preparing || !s.hp[id] || !items[weapon]?.kind || !(s.bag[weapon]>0))return;
+    if(!s.preparing || !s.hp[id] || !compatible(id,items[weapon]) || !(s.bag[weapon]>0))return;
     const other=swapOwner(weapon);
-    const slot=slotForGear(items[weapon]);
-    if(other)s.equipped[other][slot]=s.equipped[id][slot];
-    s.equipped[id][slot]=weapon;
+    if(other)s.equipped[other].weapon=activeKey(id);
+    s.equipped[id].weapon=weapon;
     inspectedItem=weapon;
     comparing=null;
     renderInventory();render();
@@ -988,8 +1025,7 @@
   function forecast({finalPower}){
     const actor=party[s.actor];
     const weapon=combatGear(s.actor);
-    const supportId=Object.keys(s.hp).find(id=>id!==s.actor && s.hp[id]>0);
-    const support=party[supportId];
+    const support=s.supportId!==s.actor && s.hp[s.supportId]>0?party[s.supportId]:null;
     const path=[{name:t('셋째 패'),shortName:t('셋째 패'),element:s.hand[2]}];
     if(support)path.push({support:true,name:t('지원 ')+support.name,shortName:support.name,element:support.element});
     path.push(
@@ -997,8 +1033,6 @@
       {name:itemName(weapon),shortName:t('장비'),element:(weaponElements[weapon.kind] || party[s.actor].element)}
     );
     const relations=path.slice(1).map((node,i)=>elementRelation(path[i].element,node.element));
-    const gearLink=relations[relations.length-1];
-    if(gearLink.kind==='feeds')gearLink.change=30;
     const pathPowers=[finalPower];
     for(const relation of relations)pathPowers.push(pathPowers[pathPowers.length-1]+relation.change);
     const combatPower=Math.max(0,pathPowers[pathPowers.length-1]);
@@ -1033,7 +1067,7 @@
       title=actor.name+' · '+actor.cover;
       note=t('이번 공방의 적 공격을 견디면 동료의 턴 종료 단독 공격을 대신 맞는다.');
     }else if(guarding){
-      block=(skill?.extraBlock ?? 0)+stats.defense+(items[s.equipped[s.actor].armor]?.guardBlock ?? 0)+scaled('earth',4)+(trait==='defense'?traitBonus:0);
+      block=(skill?.extraBlock ?? 0)+stats.defense+(weapon.guardBlock ?? 0)+scaled('earth',4)+(trait==='defense'?traitBonus:0);
       const recovery=(weapon.guardHeal ?? 0)+scaled('water',stats.healing)+(trait==='healing'?traitBonus:0);
       heal=Math.min(recovery+(skill?.aid?stats.healing:skill?.extraHeal ?? 0),growthStats(healTarget).maxHp-s.hp[healTarget]);
       title=actor.name+' · '+(skill?.skill ?? t('기운 갈무리'));note=t('방어량 ')+block+(skillCover?' · '+party[s.markedTarget].name+t(' 엄호'):'');
@@ -1061,7 +1095,7 @@
       note=skill?.effect ?? (has('metal')?itemEffect(weapon):t('금 패가 없어 기본 베기를 쓴다.'));
     }else{
       baseDamage=attackPower;
-      title=actor.name+(weapon.kind==='unarmed'?(isEnglish?' · Basic strike':' · 맨손 타격'):weapon.kind==='shield'?t(' · 방패 밀치기'):t(' · 몸통 밀치기'));
+      title=actor.name+(weapon.kind==='shield'?t(' · 방패 밀치기'):t(' · 몸통 밀치기'));
       note=itemEffect(weapon);
     }
     const targetRelation=damageMatch((weaponElements[weapon.kind] || party[s.actor].element),foe.element);
@@ -1150,14 +1184,26 @@
     // The support segment covers tile → supporter → actor. The gear link follows separately.
     const supportChange=support?action.pathPowers[2]-action.pathPowers[0]:0;
     const gearChange=action.pathPowers[action.pathPowers.length-1]-action.pathPowers[support?2:0];
-    const supportLabel=support?t('지원 ')+support.shortName:(isEnglish?'No support':'지원 없음');
+    const supportLabel=support?t('지원 ')+support.shortName:s.supportId && s.hp[s.supportId]>0?t('지원 대기')+' '+party[s.supportId].name:t('지원 없음');
     for(const summary of [$('combatPower'),$('mobilePower')]){
-      const start=document.createElement('span'), middle=document.createElement('span'), end=document.createElement('span');
+      const start=document.createElement('span'), middle=document.createElement(party.yeon?'button':'span'), end=document.createElement('span');
       start.textContent=t('슬롯 ')+action.pathPowers[0]+'%';
       middle.textContent=supportLabel+' '+powerDelta(supportChange);
       if(support){
         middle.title=action.path.slice(0,3).map(node=>node.name).join(' → ')+' · '+
           action.relations.slice(0,2).map(relation=>powerDelta(relation.change)).join(' / ');
+      }
+      if(party.yeon){
+        middle.type='button';
+        middle.className='support-link';
+        middle.disabled=inputLocked();
+        middle.setAttribute('aria-label',t('동료 지원')+' · '+middle.textContent);
+        middle.onclick=()=>{
+          if(inputLocked())return;
+          openInventory();
+          $('supportPicker').scrollIntoView({block:'nearest'});
+          $('supportChoice').focus({preventScroll:true});
+        };
       }
       middle.dataset.kind=supportChange>0?'feeds':supportChange<0?'checks':'none';
       const gear=document.createElement('span');
@@ -1281,7 +1327,7 @@
       const id=btn.dataset.actor;
       const state=s.hp[id]===0?t(' · 전투 불능'):s.acted.has(id)?t(' · 완료'):'';
       btn.innerHTML='<canvas class="actor-face" width="46" height="48" aria-hidden="true"></canvas><span class="actor-full">'+memberLabel(id)+state+'</span><span class="actor-short">'+elementIcon(party[id].element)+party[id].name+(s.hp[id]===0?' ×':s.acted.has(id)?' ✓':'')+'</span>';
-      window.battleArt.previewOutfit(btn.querySelector('.actor-face'),id,s.job[id],outfitGear(id));
+      window.battleArt.previewOutfit(btn.querySelector('.actor-face'),id,s.job[id],combatGear(id));
       btn.setAttribute('aria-label',memberLabel(id)+state);
     }
     const growth=s.growth[s.actor];
@@ -1323,7 +1369,7 @@
     }
     $('log').replaceChildren(...s.history.map(msg=>{const li=document.createElement('li');li.textContent=msg[language];return li;}));
     const selected=s.preparing || s.outcome || s.soloTarget?null:s.actor;
-    window.battleArt.set(s.stage,s.vines,Object.fromEntries(Object.keys(s.equipped).map(id=>[id,outfitGear(id)])),s.hp,soloNotice?marked:null,s.job,selected);
+    window.battleArt.set(s.stage,s.vines,Object.fromEntries(Object.keys(s.equipped).map(id=>[id,combatGear(id)])),s.hp,soloNotice?marked:null,s.job,selected);
   }
   function toggle(i){if(inputLocked())return;s.locks[i]=!s.locks[i];render();}
   async function reroll(){
@@ -1422,8 +1468,7 @@
   const jobOptions=[...$('promotion').querySelectorAll('.job-option')];
   function drawJobPreview(option,time=null){
     const id=promotionQueue[0], key=option.querySelector('input').value, job=jobs[key];
-    const equipped=outfitGear(id);
-    const weapon=job.weapon && job.weapon!==equipped.kind?{...items[job.weapon],wornArmor:equipped.wornArmor}:equipped;
+    const weapon=combatGear(id);
     const ally=job.motion==='healingFlow' && s.hp[s.protagonist]>0?s.protagonist:
       Object.keys(s.hp).find(member=>member!==id && s.hp[member]>0) ?? id;
     window.battleArt.previewSkill(option.querySelector('canvas'),id,key,job,weapon,time,ally);
@@ -1597,6 +1642,7 @@
       await showStep(forecasts,()=>encounters[s.stage].foe+' · '+attack()[0],'enemy',()=>{
         s.hp[s.actor]=Math.max(0,s.hp[s.actor]-f.received);
         window.battleArt.showDamage(s.actor,f.received,{blocked:f.blocked,match:f.incomingMatch});
+        if(!s.hp[s.supportId])s.supportId=null;
         if(s.hp[s.actor]===0 && s.coverer===s.actor){s.coverer=null;log(()=>actor.name+t(' 전투 불능으로 엄호 해제'));}
         if(s.markedTarget===s.actor && s.hp[s.actor]===0){
           s.coverer=null;
@@ -1624,6 +1670,7 @@
         s.soloTarget=target;
         await showStep(forecasts,()=>encounters[s.stage].foe+t(' 단독 공격 · ')+(encounters[s.stage].solo ?? encounters[s.stage].attacks[0])[0],'enemy',()=>{
           s.hp[target]=Math.max(0,s.hp[target]-strike.damage);
+          if(!s.hp[s.supportId])s.supportId=null;
           window.battleArt.showDamage(target,strike.damage,{
             blocked:strike.blocked,match:strike.match,protectedActor:s.coverer?s.markedTarget:null
           });
@@ -1692,7 +1739,7 @@
   $('postponeJob').onclick=closePromotion;
   $('promotion').addEventListener('cancel',e=>{e.preventDefault();closePromotion();});
   $('spin').onclick=reroll;$('act').onclick=act;
-  $('absorbSlot').onchange=$('absorbMember').onchange=()=>{absorptionResult=null;renderAbsorption();};
+  $('absorbMember').onchange=()=>{absorptionResult=null;renderAbsorption();};
   $('absorbWeapon').onclick=absorbWeapon;
   $('bagItems').onclick=e=>{
     const card=e.target.closest('button[data-item]');
@@ -1702,7 +1749,7 @@
     (comparing?$('comparison'):$('itemInspection')).scrollIntoView({block:'nearest'});
   };
   $('equipCandidate').onclick=()=>{if(comparing)equip(comparing.id,comparing.key);};
-  $('cancelCompare').onclick=()=>inspectItem(inspectedDefault(inventoryOwner));
+  $('cancelCompare').onclick=()=>inspectItem(activeKey(inventoryOwner));
   $('bagButton').onclick=()=>{if(!inputLocked())openInventory();};
   inventory.addEventListener('cancel',e=>{if(s.preparing)e.preventDefault();});
   $('inventoryDone').onclick=()=>{

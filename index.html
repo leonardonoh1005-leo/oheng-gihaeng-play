@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#eeeadf">
 <title>오행기행</title>
-<link rel="stylesheet" href="style.css?v=stage-save-1">
-<script defer src="locale.js?v=gear-feeding-1"></script>
+<link rel="stylesheet" href="style.css?v=fixed-gear-support-1">
+<script defer src="locale.js?v=fixed-gear-support-1"></script>
 <script defer src="landscape.js?v=ferry-chapter-1"></script>
-<script defer src="game.js?v=gear-feeding-1"></script>
+<script defer src="game.js?v=fixed-gear-support-1"></script>
 </head>
 <body>
 <svg class="element-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -121,6 +121,10 @@
 <div><dl id="profileStats" aria-label="기본 능력치"></dl><p id="profilePoints"></p></div></div>
 <div class="profile-gear" role="group" aria-label="장착 슬롯"><div class="profile-portrait"><canvas id="profilePortrait" width="46" height="48" aria-hidden="true"></canvas></div><div id="profileSlots"></div></div>
 </section>
+<section id="supportPicker" hidden aria-labelledby="supportTitle">
+<div><label id="supportTitle" for="supportChoice">동료 지원</label> <small id="supportUses"></small></div>
+<select id="supportChoice"></select> <button id="applySupport" class="outline" type="button">변경 확정</button>
+</section>
 <p id="inventoryContext"></p>
 <section class="pack"><h3>보유 아이템</h3><ul id="bagItems"></ul></section>
 <div id="dragGear" hidden aria-hidden="true"></div>
@@ -133,7 +137,7 @@
 </section>
 <details id="absorption"><summary id="absorbTitle">무기 흡수</summary>
 <p>같은 종류·등급의 미장착 장비 2개를 재료로 사용합니다. 장비는 Lv.3에 일반에서 희귀로, Lv.5에 영웅으로 승급합니다.</p>
-<label for="absorbMember">성장시킬 장비의 주인</label> <select id="absorbMember"></select> <select id="absorbSlot" aria-label="장착 장비"></select>
+<label for="absorbMember">성장시킬 장비의 주인</label> <select id="absorbMember"></select>
 <p id="absorbPreview"></p><small id="absorbEffect"></small><p id="absorbMaterials"></p>
 <button id="absorbWeapon" type="button" class="outline">재료를 흡수해 레벨업</button>
 <div id="absorbResult" role="status"></div>
@@ -144,7 +148,9 @@
 <div class="guide-elements" aria-hidden="true"></div>
 <p>첫 칸이 출발점입니다. 1번이 2번에, 이어서 2번이 3번에 주는 영향만 읽습니다. 앞 기운이 다음 기운을 키우면 상생, 누르면 상극, 그 밖에는 영향 없음으로 표시합니다.</p>
 <p>위력은 100%에서 시작해 오른쪽으로 누적됩니다. 상생마다 50%p를 더하고, 상극마다 50%p를 뺍니다. 영향이 없으면 직전 위력을 이어받습니다. 예를 들어 수 → 목 → 목은 100% → 150% → 150%입니다.</p>
-<p>슬롯 최종 위력에 셋째 패 → 지원 인물 → 행동 인물 → 장비 순서로 상성을 더합니다. 행동 인물의 오행이 장비의 오행을 키우면 +30%p, 나머지 상생은 +50%p입니다. 상극은 −50%p입니다. 행동할 인물을 고르면 자신을 제외한 생존 일행 중 합류 순서가 가장 빠른 한 명이 지원합니다. 각 전투 전에 무기(방패 포함) 한 개와 방어구 한 개를 함께 장착할 수 있습니다. 수비 장비로도 기본 밀치기를 할 수 있습니다. 합산한 전투 위력은 최소 0%입니다. 기본 공격과 전직 공격 기술을 포함한 모든 공격은 전투 위력을 곱한 뒤 반올림합니다. 토 패의 추가 방어량과 수 패의 회복량에도 전투 위력을 적용합니다.</p>
+<p>셋째 패에서 행동 인물로 이어지는 상성을 슬롯 위력에 더합니다. 동료를 배치하면 셋째 패 → 지원 동료 → 행동 인물 순서로 계산합니다. 지원 동료가 직접 행동할 때는 셋째 패에서 바로 그 인물로 이어집니다. 상생은 +50%p, 상극은 −50%p입니다. 합산한 전투 위력은 최소 0%입니다. 모든 공격은 전투 위력을 곱한 뒤 반올림하며, 토 패의 추가 방어량과 수 패의 회복량에도 전투 위력을 적용합니다.</p>
+<p>지원 슬롯은 빈칸으로 시작합니다. 전투 준비나 공방 사이에 스테이지당 한 번 동료를 배치·교체·해제할 수 있습니다. 배치는 다음 스테이지로 이어지며, 지원 동료가 쓰러지면 슬롯이 비워집니다. 지원 여부와 관계없이 살아 있는 일행은 매 턴 행동합니다.</p>
+<p>무기는 캐릭터마다 한 칸입니다. 목은 활, 화는 창, 토는 갑옷, 금은 검, 수는 방패를 사용합니다. 전투 준비 때 전용 무기 중 하나를 골라 장착합니다. 방패와 갑옷으로도 밀치기 공격을 할 수 있습니다. 호위패는 가방에서 소모합니다.</p>
 <p>마지막에는 장비에서 적으로 주는 영향을 판정합니다. 장비가 적의 기운을 누르면 피해 1.5배, 키워 주면 0.5배, 영향이 없으면 1배입니다. 기본 공격에도 이 배율을 적용하고 최종 피해를 반올림합니다. 회복과 방어량은 일행 위력으로 결정합니다.</p>
 <p>한 턴에는 살아 있는 일행이 각자 한 번씩 행동합니다. 먼저 행동할 인물을 고를 수 있고, 공격과 방어 모두 그 인물의 행동 한 번을 사용합니다. 매 전투의 2·4·6턴처럼 짝수 턴에는 마지막 공방 뒤 적이 한 번 더 공격합니다. 봉화대의 최종 보스 적염호는 이때 전용 기술 홍련 포효를 사용합니다. 해당 턴이 시작될 때 살아 있는 일행 중 한 명을 같은 확률로 정하고, 적의 기척에 표적과 예상 피해를 표시합니다. 표적이 공방 중 쓰러지면 남은 인물로 표적이 바뀝니다. 이번 턴에 방어를 확정한 인물은 턴 끝까지 그 방어량을 유지합니다. 단독 공격을 맞으면 오행 상성을 적용한 피해에서 자신의 방어량을 한 번 뺍니다. 토 패의 추가 방어도 포함됩니다.</p>
 <p>동료가 단독 공격의 표적이면 자신의 행동 한 번으로 엄호할 수 있습니다. 미르는 호위패 1개, 연은 호위술 1회를 여정 동안 사용할 수 있습니다. 엄호를 확정할 때 소모하며, 이번 공방을 견디면 턴 끝에 자신의 오행 상성으로 피해를 대신 받습니다. 엄호자는 이 행동으로 공격하거나 방어량을 얻지 않습니다.</p>
