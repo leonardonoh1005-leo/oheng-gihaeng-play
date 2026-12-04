@@ -109,6 +109,8 @@
   placeAffinityPanel();
   const keys = Object.keys(elements);
   const feeds = {wood:'fire', fire:'earth', earth:'metal', metal:'water', water:'wood'};
+  const linkNames={earth:'잿불 성벽',metal:'광맥 베기',water:'은빛 샘',wood:'새싹 덩굴'};
+  const traceNames={fire:'잿불',earth:'광맥',metal:'은 조각',water:'물웅덩이'};
   const checks = {wood:'earth', earth:'water', water:'fire', fire:'metal', metal:'wood'};
   const slotButtons = [...$('reels').querySelectorAll('button')];
   const links = [...$('reels').querySelectorAll('.link-mark')];
@@ -517,7 +519,7 @@
     party={[protagonist]:createMember(protagonist,element)};
     $('effect').textContent='';
     pendingSupport=null;
-    s={protagonist,job:{},stage:0,round:1,exchange:1,markedTarget:null,coverer:null,attackSupportSpent:false,bag:{[party[protagonist].gear]:1,token:1},equipped:{[protagonist]:{weapon:party[protagonist].gear}},yeonCoverUses:1,roundGuard:{},acted:new Set(),hp:{[protagonist]:baseStats.maxHp},heroQi:30,enemy:encounters[0].hp,vines:0,move:'attack',actor:protagonist,phase:null,outcome:'',history:[]};
+    s={protagonist,job:{},stage:0,round:1,exchange:1,markedTarget:null,coverer:null,attackSupportSpent:false,bag:{[party[protagonist].gear]:1,token:1},equipped:{[protagonist]:{weapon:party[protagonist].gear}},yeonCoverUses:1,roundGuard:{},acted:new Set(),hp:{[protagonist]:baseStats.maxHp},heroQi:30,enemy:encounters[0].hp,elementTrace:null,vines:0,move:'attack',actor:protagonist,phase:null,outcome:'',history:[]};
     s.growth={[protagonist]:newGrowth(1)};
     refreshRoster();
     log(()=>t('홀로 청죽림에 들어섰다. ')+party[protagonist].name+' · '+elements[element][1]+t(' 기운'));
@@ -528,7 +530,7 @@
     s.attackSupportSpent=false;
     pendingSupport=null;
     const enc=encounters[s.stage];
-    s.round=1;s.exchange=1;s.markedTarget=null;s.coverer=null;s.roundGuard={};s.acted.clear();s.enemy=enc.hp;s.vines=0;s.move='attack';s.actor=Object.keys(s.hp).find(id=>s.hp[id]>0);s.outcome='';
+    s.round=1;s.exchange=1;s.markedTarget=null;s.coverer=null;s.roundGuard={};s.acted.clear();s.enemy=enc.hp;s.elementTrace=null;s.vines=0;s.move='attack';s.actor=Object.keys(s.hp).find(id=>s.hp[id]>0);s.outcome='';
     for(const id of Object.keys(s.hp)){
       if(s.hp[id]>0)s.hp[id]=Math.min(growthStats(id).maxHp,s.hp[id]+8);
     }
@@ -1123,6 +1125,11 @@
       title=actor.name+(weapon.kind==='shield'?t(' · 방패 밀치기'):t(' · 몸통 밀치기'));
       note=itemEffect(weapon);
     }
+    const element=weaponElements[weapon.kind];
+    const elementalAction=has(element) && (elementRoles[element]==='공격'?isAttackMove():guarding);
+    const linkFrom=elementalAction && feeds[s.elementTrace?.element]===element?s.elementTrace:null;
+    const nextTrace=elementalAction && traceNames[element]?{element,actor:s.actor}:null;
+    if(linkFrom)title+=' · '+t(linkNames[element]);
     const targetRelation=damageMatch((weaponElements[weapon.kind] || party[s.actor].element),foe.element);
     const damageFactor=targetRelation.factor;
     const beforeAffinity=Math.round(baseDamage*combatPower/100);
@@ -1131,7 +1138,7 @@
     const blocked=Math.min(incoming,block);
     const received=interrupted?0:incoming-blocked;
     const traitLabel=trait?elements[actor.element][1]+t(' 특성 · ')+(trait==='attack'?t('공격력'):trait==='defense'?t('방어량'):t('회복량'))+' +'+traitBonus:'';
-    return {supportId:support?supportId:null,guarding,traitLabel,damage,heal,healTarget,skillCover,block,vineHit,vinesAfter,title,note,received,path,relations,pathPowers,combatPower,targetRelation,damageFactor,beforeAffinity,incomingMatch,incoming,blocked,interrupted};
+    return {supportId:support?supportId:null,guarding,traitLabel,damage,heal,healTarget,skillCover,block,vineHit,vinesAfter,linkFrom,nextTrace,title,note,received,path,relations,pathPowers,combatPower,targetRelation,damageFactor,beforeAffinity,incomingMatch,incoming,blocked,interrupted};
   }
   function powerDelta(points){
     const sign=points>0?'+':points<0?'−':'±';
@@ -1278,7 +1285,14 @@
     }
     $('foehp').textContent=s.enemy+' / '+enc.hp;$('enemybar').max=enc.hp;$('enemybar').value=s.enemy;$('enemybar').setAttribute('aria-label',t('적 체력 ')+s.enemy);
     $('energy').textContent=party[s.protagonist].name+t(' 내공 ')+s.heroQi+' / 30';
-    $('turn').textContent=turnLabel();$('status').textContent=s.vines?(isEnglish?'Entangled · '+exchanges(s.vines)+' left':'덩굴 · '+s.vines+'공방 남음'):'';
+    $('turn').textContent=turnLabel();
+    const fieldStatus=[];
+    if(s.vines)fieldStatus.push(isEnglish?'Entangled · '+exchanges(s.vines)+' left':'덩굴 · '+s.vines+'공방 남음');
+    if(s.elementTrace){
+      const from=s.elementTrace.element;
+      fieldStatus.push(t(traceNames[from])+' → '+elements[feeds[from]][1]);
+    }
+    $('status').textContent=fieldStatus.join(' · ');
     const [name,power]=attack();
     $('intentLabel').textContent=s.phase?t('현재 행동'):t('적의 기척');
     $('intent').textContent=phaseText || (s.outcome?t('전투 종료'):enc.foe+' · '+name+t(' 준비 (기본 피해 ')+power+')');
@@ -1347,7 +1361,11 @@
     $('coverCost').dataset.short=party[s.actor].cover?'×'+coverUses(s.actor):'—';
     $('cover').disabled=inputLocked()||!canCover(s.actor);
     $('coverCost').textContent=party[s.actor].cover?party[s.actor].cover+' '+coverUses(s.actor)+(s.actor==='hero'?t('개'):t('회')):t('엄호 기술 없음');
-    $('chain').textContent=s.vines && weapon.kind==='spear'?(s.hand.includes('fire') || s.move==='skill' && s.job[s.actor]==='warrior'?t('목생화 · 점화 가능'):t('덩굴 · 화 패 필요')):itemEffect(weapon);
+    if(f.linkFrom){
+      $('chain').textContent=elements[f.linkFrom.element][1]+' → '+elements[party[s.actor].element][1]+' · '+t(linkNames[party[s.actor].element]);
+    }else{
+      $('chain').textContent=s.vines && weapon.kind==='spear'?(s.hand.includes('fire') || s.move==='skill' && s.job[s.actor]==='warrior'?t('목생화 · 점화 가능'):t('덩굴 · 화 패 필요')):itemEffect(weapon);
+    }
     for(const btn of actors.querySelectorAll('button')){
       btn.setAttribute('aria-pressed',btn.dataset.actor===s.actor);btn.disabled=inputLocked()||!canAct(btn.dataset.actor);
       const id=btn.dataset.actor;
@@ -1396,7 +1414,7 @@
     }
     $('log').replaceChildren(...s.history.map(msg=>{const li=document.createElement('li');li.textContent=msg[language];return li;}));
     const selected=s.preparing || s.outcome || s.soloTarget?null:s.actor;
-    window.battleArt.set(s.stage,s.vines,Object.fromEntries(Object.keys(s.equipped).map(id=>[id,combatGear(id)])),s.hp,soloNotice?marked:null,s.job,selected);
+    window.battleArt.set(s.stage,s.vines,Object.fromEntries(Object.keys(s.equipped).map(id=>[id,combatGear(id)])),s.hp,soloNotice?marked:null,s.job,selected,s.elementTrace);
   }
   function toggle(i){if(inputLocked())return;s.locks[i]=!s.locks[i];render();}
   async function reroll(){
@@ -1611,6 +1629,10 @@
     const delay=skill && kind===skill.motion?skillImpactDelay:impactDelay;
     window.battleArt.strike(kind,s.soloTarget || s.actor,delay,protectedActor,f.healTarget,f.skillCover?s.markedTarget:null);
     await wait(delay);
+    if(kind!=='enemy'){
+      s.elementTrace=f.nextTrace;
+      if(f.linkFrom)window.battleArt.showElementLink(f.linkFrom,party[s.actor].element,s.actor);
+    }
     step.detail=impact();
     log(()=>turnLabel()+' · '+step.label[language]+' — '+step.detail[language]);
     render();
@@ -1663,7 +1685,7 @@
     }else if(guarded){
       s.roundGuard[s.actor]=f.block;
       if(f.skillCover)s.coverer=s.actor;
-      await showStep(forecasts,()=>usingSkill?title():actor.name+t(' · 방어'),skillMotion || 'guard',()=>{
+      await showStep(forecasts,()=>usingSkill || f.linkFrom?title():actor.name+t(' · 방어'),skillMotion || 'guard',()=>{
         s.hp[f.healTarget]+=f.heal;
         window.battleArt.showHeal(f.healTarget,f.heal);
         return inBothLanguages(()=>(f.heal?party[f.healTarget].name+t(' 회복 +')+f.heal+' · ':'')+actor.name+t(' 방어량 ')+f.block+(f.skillCover?t(' · 엄호 준비'):''));

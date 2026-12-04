@@ -6,7 +6,7 @@
   const bg = document.createElement('canvas');
   const art = bg.getContext('2d');
   let width = 640, stage = 0, vines = false, motion = null, frame = 0;
-  let vineHit=null;
+  let vineHit=null, elementTrace=null, elementLink=null;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const ground = 116;
   function random(seed) {
@@ -782,6 +782,102 @@
     }
     ctx.restore();
   }
+  function tracePoint(element,actor,beastX,beastY){
+    if(element==='earth' || element==='water')return [memberX(actor)+7,ground+memberDepth(actor)];
+    return [beastX-10,beastY-14];
+  }
+  function facet(x,y,size,body,edge){
+    poly(ctx,[[x,y-size],[x+size*.65,y],[x,y+size],[x-size*.8,y+1]],body);
+    line(ctx,x-size*.8,y+1,x,y-size,edge,1.6);
+  }
+  function ripple(x,y,r,color){
+    ctx.strokeStyle=color;ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.ellipse(x,y,r,r*.27,0,0,Math.PI*2);ctx.stroke();
+  }
+  function drawElementTrace(mark,beastX,beastY,t){
+    const [x,y]=tracePoint(mark.element,mark.actor,beastX,beastY);
+    switch(mark.element){
+      case 'fire':
+        for(const [dx,dy] of [[-3,3],[3,-3],[9,1]]){
+          rect(ctx,x+dx-2,y+dy,5,3,'#883e2a');
+          rect(ctx,x+dx,y+dy-1,2,3,'#ffc366');
+          rect(ctx,x+dx,y+dy-3-(t+dx+6)%4,1.5,2,'#ff9a3d');
+        }
+        break;
+      case 'earth':
+        poly(ctx,[[x-12,y+1],[x-6,y-5],[x-1,y-3],[x+4,y-9],[x+10,y-5],[x+13,y+1]],'#715542');
+        line(ctx,x-7,y,x-1,y-3,'#f4d783',2);
+        line(ctx,x-1,y-3,x+4,y-2,'#f4d783',2);
+        line(ctx,x+4,y-2,x+7,y-6,'#f4d783',2);
+        break;
+      case 'metal':
+        for(const [dx,dy] of [[-4,2],[2,-2],[7,4]])facet(x+dx,y+dy,3.3,'#617786','#e7f5ff');
+        break;
+      case 'water':
+        ripple(x,y,10,'#35758b');
+        ripple(x,y,6+Math.sin(t)*.8,'#9dedf4');
+        break;
+    }
+  }
+  function drawElementLink(now,beastX,beastY){
+    const {from,element,actor,start}=elementLink;
+    const elapsed=now-start;
+    if(elapsed>=800){elementLink=null;return;}
+    const time=reduced.matches ? .63 : elapsed/800;
+    const [sx,sy]=tracePoint(from.element,from.actor,beastX,beastY);
+    const [x,y]=tracePoint(element,actor,beastX,beastY);
+    ctx.save();
+    ctx.globalAlpha=1-progress(time,.81,1);
+    // Stagger the fragments so the mark reads from its source to its receiver.
+    for(let i=0;i<7;i++){
+      const p=progress(time,i*.035,.50+i*.035);
+      const px=sx+(x-sx)*p, py=sy+(y-sy)*p-Math.sin(Math.PI*p)*(8+i%3*4);
+      if(p<=0 || p>=1)continue;
+      if(element==='earth'){
+        rect(ctx,px,py,4,3,'#c55432');rect(ctx,px,py-1,2,2,'#ffd581');
+      }else if(element==='metal'){
+        facet(px,py,3,'#a2824c','#ffe3a1');
+      }else{
+        facet(px,py,3,element==='water'?'#7ec5d8':'#4699aa','#cefbfc');
+      }
+    }
+    const rise=ease(progress(time,.27,.72));
+    if(rise>0)switch(element){
+      case 'earth':
+        for(let i=0;i<3;i++){
+          const bx=x+3+i*5, top=y-rise*(13+i%2*9);
+          poly(ctx,[[bx,y],[bx-2,top+3],[bx+1,top],[bx+5,top+1],[bx+6,y]],'#896646');
+          line(ctx,bx,top+3,bx+1,y-2,'#ffb85e',1.8);
+        }
+        break;
+      case 'metal':
+        for(let i=0;i<3;i++){
+          const bx=x-8+i*7, by=y+8-i*3;
+          poly(ctx,[[bx-4,by],[bx+12*rise,by-23*rise],[bx+4,by]],'#85a5b1');
+          line(ctx,bx-4,by,bx+12*rise,by-23*rise,'#f6f2d1',2);
+        }
+        break;
+      case 'water':
+        ripple(x,y,9+12*rise,'#a4efff');
+        for(const dir of [-1,0,1]){
+          const tip=x+dir*12*rise, top=y-(20-6*Math.abs(dir))*rise;
+          ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+dir*4,top-6,tip,top);
+          ctx.strokeStyle='#79dcf0';ctx.lineWidth=2.5;ctx.stroke();
+          facet(tip,top-3,2.3,'#c1faff','#edfaff');
+        }
+        break;
+      case 'wood':
+        for(const dir of [-1,1]){
+          const stem=x+dir*9, top=y-15*rise;
+          line(ctx,stem,y,stem+dir*3,top,'#76ad55',2);
+          poly(ctx,[[stem+dir*3,top],[stem+dir*9,top-5],[stem+dir*8,top+1]],'#c3e985');
+          for(const dx of [-2,2])rect(ctx,stem+dir*3+dx-1,top-3,3,3,'#ffdbb5');
+          rect(ctx,stem+dir*3,top-3,2,2,'#fff095');
+        }
+        break;
+    }
+    ctx.restore();
+  }
   function draw(now){
     ctx.clearRect(0,0,canvas.width,canvas.height);
     const t=reduced.matches?0:now/700, foeX=width*.73;
@@ -827,6 +923,8 @@
       drawEffect(ctx,kind,time,pose?.x ?? origin,ground+memberDepth(actor),ground-16,
         enemy?contact:foeX-(stage?17:14),memberX(ally),ground+memberDepth(ally));
     }
+    if(elementTrace)drawElementTrace(elementTrace,beastX,beastY,t);
+    if(elementLink)drawElementLink(now,beastX,beastY);
     if(combatPopup && !popupHead){
       // Keep the number at the point of impact after a defeated fighter disappears.
       const x=combatPopup.protectedActor && !reduced.matches?
@@ -985,10 +1083,11 @@
   window.battleArt={
     chapterScene,
     endChapterScene(){cancelAnimationFrame(storyFrame);},
-    set(s,v,equipped,hp,target,jobs,selected){
+    set(s,v,equipped,hp,target,jobs,selected,trace){
       partyHp={...hp};equipment=equipped;markedTarget=target;partyJobs=jobs;
       selectedActor=selected;
-      if(stage!==s){stage=s;vineHit=null;background();}
+      if(stage!==s){stage=s;vineHit=null;elementLink=null;background();}
+      elementTrace=trace;
       vines=v;
     },
     arrival(canvas,traveler,job,weapon,newcomer,newWeapon){
@@ -1050,6 +1149,7 @@
     strike(kind,actor,impactDelay,protectedActor,healTarget,wardTarget){
       motion=reduced.matches?null:{kind,actor,impactDelay,protectedActor,healTarget,wardTarget,start:performance.now()};
     },
+    showElementLink(from,element,actor){elementLink={from,element,actor,start:performance.now()};},
     showVineHit(kind){vineHit={kind,start:performance.now()};},
     showDamage(receiver,amount,{blocked=0,match=null,protectedActor=null}={}){
       const damage=amount?'−'+amount:'0';
