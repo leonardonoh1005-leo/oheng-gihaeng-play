@@ -427,6 +427,15 @@
     refreshRoster();
     render();
     if(s.outcome)renderResult();
+    // Older checkpoints may have passed a milestone while Mir was down.
+    if(['prepare','cleared','story'].includes(screen) && nextLevelRecruit()){
+      s.afterRecruit={screen,detail};
+      continueAfterVictory();
+      return;
+    }
+    openCheckpoint(screen,detail);
+  }
+  function openCheckpoint(screen,detail){
     switch(screen){
       case 'levelUp':openAllocation(detail);break;
       case 'promotion':promotionQueue=detail;showNextPromotion();break;
@@ -516,10 +525,23 @@
     if(s.stage===1 && !party.yeon)recruitMember('yeon');
     else prepareBattle();
   }
+  function recruitmentLevel(){
+    if(s.hp[s.protagonist]>0)return s.growth[s.protagonist].level;
+    return Math.max(...Object.keys(s.hp).filter(id=>s.hp[id]>0).map(id=>s.growth[id].level));
+  }
+  function nextLevelRecruit(){
+    const level=recruitmentLevel();
+    return party.yeon && levelRecruits.find(([id,required])=>!party[id] && level>=required);
+  }
   function continueAfterVictory(){
-    const next=party.yeon && levelRecruits.find(([id,level])=>!party[id] && s.growth[s.protagonist].level>=level);
+    const next=nextLevelRecruit();
     if(next){
       recruitMember(next[0]);
+    }else if(s.afterRecruit){
+      const {screen,detail}=s.afterRecruit;
+      delete s.afterRecruit;
+      saveCheckpoint(screen,detail);
+      openCheckpoint(screen,detail);
     }else if(s.outcome){
       saveCheckpoint('cleared');
       $('saveStatus').textContent=t(saveMessage);
@@ -531,11 +553,11 @@
   function recruitMember(recruit){
     const ally=createMember(recruit,pick());
     party[recruit]=ally;
-    s.growth[recruit]=newGrowth(Math.max(1,s.growth[s.protagonist].level-2));
+    s.growth[recruit]=newGrowth(Math.max(1,recruitmentLevel()-2));
     s.hp[recruit]=growthStats(recruit).maxHp-(ally.wound ?? 0);
     s.equipped[recruit]=initialLoadout(ally.gear);
     s.bag[ally.gear]=(s.bag[ally.gear] ?? 0)+1;
-    if(!s.outcome)s.actor=recruit;
+    if(!s.outcome && !s.afterRecruit)s.actor=recruit;
     refreshRoster();
     log(()=>ally.name+t(' 합류 · ')+elements[ally.element][1]+t(' 기운 · ')+moveLabels[ally.gear]);
     saveCheckpoint('arrival',recruit);
