@@ -934,3 +934,7 @@ button.path-arrow{
   #chapterStory[open]{display:grid;grid-template-columns:40% 60%;width:min(780px,96vw)}
   .story-art{background:#182a36;border:0;align-content:center}
 }
+
+.restart-actions{display:flex;gap:8px;margin-top:16px}
+.restart-actions button{flex:1}
+.restart-actions .primary{margin:0;width:auto}

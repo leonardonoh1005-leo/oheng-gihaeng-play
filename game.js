@@ -1175,6 +1175,7 @@
     $('battleDetails').dataset.growth=Boolean(growth.points || canPromote(s.actor));
     $('battleDetails').setAttribute('aria-label',growth.points || canPromote(s.actor)?t('전투 정보 · 성장 가능'):t('전투 정보'));
     $('bagButton').disabled=inputLocked();
+    $('battleRestart').disabled=Boolean(rolling || s.phase);
     const actionLabel=phaseText || f.title+t(' 사용 · 가할 피해 ')+f.damage+t(' / 받을 피해 ')+f.received+(f.heal?' · '+(f.healTarget===s.actor?'':party[f.healTarget].name+' ')+t('회복 +')+f.heal:'');
     const confirm=$('act');
     confirm.setAttribute('aria-label',actionLabel);
@@ -1572,6 +1573,10 @@
       s.preparing=false;render();$('act').focus({preventScroll:true});
     }
   };
+  for(const button of document.querySelectorAll('[data-restart]')){
+    button.onclick=()=>$('restartJourney').showModal();
+  }
+  $('confirmRestart').onclick=()=>window.location.reload();
   $('guide').onclick=()=>book.showModal();
   $('battleDetails').onclick=()=>$('details').showModal();
   book.querySelector('.close').onclick=$('return').onclick=()=>book.close();
