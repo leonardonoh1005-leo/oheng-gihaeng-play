@@ -1064,6 +1064,7 @@
     const incomingMatch=damageMatch(foe.element,actor.element);
     const [,baseAttack]=attack();
     const incoming=Math.round(baseAttack*incomingMatch.factor);
+    let vineHit=null;
     let baseDamage=0, heal=0, block=0, vinesAfter=Math.max(0,s.vines-1), title='', note='';
     const guarding=(skill?.action ?? s.move)==='guard';
     let healTarget=skill && s.job[s.actor]==='warden' && s.hp[s.protagonist]>0?s.protagonist:s.actor;
@@ -1092,14 +1093,20 @@
       if(heal || has('water') || weapon.guardHeal)note+=' · '+party[healTarget].name+t(' 회복 +')+heal;
     }else if(weapon.kind==='bow'){
       const root=has('wood');
-      if(root)vinesAfter=Math.max(vinesAfter,weapon.vineDuration);
+      if(root){
+        vineHit='bind';
+        vinesAfter=Math.max(vinesAfter,weapon.vineDuration);
+      }
       const base=attackPower+(root?2:0);
       baseDamage=base+(skill?6:0);
       title=actor.name+(skill?' · '+skill.skill:root?t(' · 덩굴 화살'):t(' · 기본 사격'));
       note=skill?skill.effect:root?itemEffect(weapon):t('목 패가 없어 보통 화살을 쏜다.');
     }else if(weapon.kind==='spear'){
       const fire=Boolean(skill) || has('fire'); const combo=s.vines&&fire;
-      if(combo)vinesAfter=0;
+      if(combo){
+        vineHit='ignite';
+        vinesAfter=0;
+      }
       const base=attackPower+(combo?14+weapon.igniteBonus:4)+(skill?4:0);
       baseDamage=fire?base:attackPower+1;
       title=actor.name+' · '+(skill?skill.skill+(combo?t(' · 덩굴 점화'):''):combo?t('목생화 · 덩굴 점화'):fire?t('불꽃 찌르기'):t('기본 찌르기'));
@@ -1124,7 +1131,7 @@
     const blocked=Math.min(incoming,block);
     const received=interrupted?0:incoming-blocked;
     const traitLabel=trait?elements[actor.element][1]+t(' 특성 · ')+(trait==='attack'?t('공격력'):trait==='defense'?t('방어량'):t('회복량'))+' +'+traitBonus:'';
-    return {supportId:support?supportId:null,guarding,traitLabel,damage,heal,healTarget,skillCover,block,vinesAfter,title,note,received,path,relations,pathPowers,combatPower,targetRelation,damageFactor,beforeAffinity,incomingMatch,incoming,blocked,interrupted};
+    return {supportId:support?supportId:null,guarding,traitLabel,damage,heal,healTarget,skillCover,block,vineHit,vinesAfter,title,note,received,path,relations,pathPowers,combatPower,targetRelation,damageFactor,beforeAffinity,incomingMatch,incoming,blocked,interrupted};
   }
   function powerDelta(points){
     const sign=points>0?'+':points<0?'−':'±';
@@ -1624,6 +1631,10 @@
     if(f.traitLabel)log(()=>turnLabel()+' · '+actor.name+' · '+forecasts[language].traitLabel);
     const hitEnemy=()=>{
       s.enemy=Math.max(0,s.enemy-f.damage);
+      if(f.vineHit){
+        s.vines=f.vinesAfter;
+        window.battleArt.showVineHit(f.vineHit);
+      }
       const match=f.damage!==f.beforeAffinity?f.targetRelation:null;
       window.battleArt.showDamage('enemy',f.damage,{match});
       return inBothLanguages(()=>encounters[s.stage].foe+t(' 피해 ')+f.damage);

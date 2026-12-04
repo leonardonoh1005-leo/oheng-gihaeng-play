@@ -6,6 +6,7 @@
   const bg = document.createElement('canvas');
   const art = bg.getContext('2d');
   let width = 640, stage = 0, vines = false, motion = null, frame = 0;
+  let vineHit=null;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const ground = 116;
   function random(seed) {
@@ -344,7 +345,64 @@
     if(pose?.counter && reach>.1)rect(ctx,fist+1,-18,5,5,'#f6d77d');
     ctx.restore();
   }
-  function beast(x,y,t,pose){
+  // Both effects travel outward from the weapon contact along the same stems.
+  const vineBranches=[
+    [[-15,-16],[-10,-19],[0,-19],[10,-16],[13,-12],[9,-9],[2,-8],[-9,-10],[-13,-8],[-14,-4],[-9,-3]],
+    [[-15,-16],[-8,-12],[1,-13],[10,-19],[11,-22],[7,-25],[2,-24]],
+    [[-12,-14],[-10,-9],[-4,-5],[6,-4],[13,-6],[16,-9],[15,-12]]
+  ];
+  const vineLeaves=[[0,-19,1,-1],[9,-9,1,1],[-14,-4,-1,-1],[7,-25,1,-1],[6,-4,1,1]];
+  function traceStem(points,fraction,color,thickness){
+    const end=fraction*(points.length-1);
+    ctx.beginPath();
+    ctx.moveTo(...points[0]);
+    for(let i=1;i<points.length && i-1<end;i++){
+      const part=Math.min(1,end-i+1);
+      const [x,y]=points[i-1], [nextX,nextY]=points[i];
+      ctx.lineTo(x+(nextX-x)*part,y+(nextY-y)*part);
+    }
+    ctx.strokeStyle=color;
+    ctx.lineWidth=thickness;
+    ctx.stroke();
+  }
+  function drawVines(now){
+    const age=vineHit?now-vineHit.start:0;
+    const burning=vineHit?.kind==='ignite';
+    const spread=burning?(reduced.matches?1:ease(progress(age,0,430))):0;
+    const growth=vineHit?.kind==='bind' && !reduced.matches?ease(progress(age,0,340)):1;
+    ctx.save();
+    const girth=[.85,1.17,.95,1,1.3,.85,1,.8,1,1][stage];
+    ctx.scale(girth,stage===0?.83:1);
+    ctx.lineJoin='round';
+    ctx.lineCap='round';
+    if(burning && !reduced.matches)ctx.globalAlpha=1-progress(age,490,740);
+    for(const branch of vineBranches){
+      traceStem(branch,growth,'#25492f',4.6);
+      traceStem(branch,growth,'#95d06a',2);
+    }
+    if(growth>.55){
+      for(const [x,y,dx,dy] of vineLeaves){
+        poly(ctx,[[x,y],[x+dx,y+dy*4],[x+dx*6,y+dy*5],[x+dx*5,y+dy]],'#497642');
+        line(ctx,x,y,x+dx*5,y+dy*4,'#c2ec83',1.5);
+      }
+    }
+    if(burning){
+      for(const branch of vineBranches){
+        traceStem(branch,spread,'#c94623',5);
+        traceStem(branch,spread,'#ffca51',2);
+        for(let i=0;i<branch.length;i+=2){
+          const local=spread-i/(branch.length-1);
+          if(local<=0)continue;
+          const [x,y]=branch[i];
+          const height=Math.min(1,local*5)*(7+3*Math.sin(i+(reduced.matches?0:age/72)));
+          poly(ctx,[[x-3,y],[x-4,y-height*.54],[x-1,y-height*.4],[x+1,y-height],[x+3,y-height*.34],[x+2,y+1]],'#ff872d');
+          line(ctx,x,y,x+1,y-height*.48,'#fff0a0',2);
+        }
+      }
+    }
+    ctx.restore();
+  }
+  function beast(x,y,t,pose,now){
     ctx.save();ctx.translate(x,y);
     ctx.fillStyle='#526456aa';ctx.beginPath();ctx.ellipse(0,2,[13,19,16,20,25,13,19,12,19,26][stage],3,0,0,Math.PI*2);ctx.fill();
     ctx.translate(0,-(pose?.lift ?? 0));ctx.rotate(-(pose?.reach ?? 0)*.18);
@@ -417,7 +475,7 @@
       poly(ctx,[[-15,-19],[-16,-27],[-10,-23],[-5,-25],[-4,-16],[-11,-12],[-19,-14]],'#715947');
       rect(ctx,-15,-20,2,2,'#f6d09c');line(ctx,10,-15,16,-23+Math.sin(t)*2,'#614e40',3);
     }
-    if(vines){for(let i=0;i<3;i++){line(ctx,-14+i*4,-4-i*4,12-i*2,-8-i*4,'#426435',2);rect(ctx,6-i*6,-12-i*4,4,3,'#a7be64');}}
+    if(vines || vineHit?.kind==='ignite')drawVines(now);
     ctx.restore();
   }
   function progress(time,start,end){
@@ -759,7 +817,8 @@
     }
     if(protectedActor)drawMember(actor);
     const beastX=Math.round(enemy?pose.x:foeX+recoil), beastY=ground+Math.round(Math.sin(t+1)*.7);
-    beast(beastX,beastY,t,enemy?pose:null);
+    if(vineHit && now-vineHit.start>=740)vineHit=null;
+    beast(beastX,beastY,t,enemy?pose:null,now);
     if(combatPopup?.receiver==='enemy'){
       popupHead=[beastX-8,beastY-[27,39,42,39,41,38,28,34,30,49][stage]];
     }
@@ -929,7 +988,7 @@
     set(s,v,equipped,hp,target,jobs,selected){
       partyHp={...hp};equipment=equipped;markedTarget=target;partyJobs=jobs;
       selectedActor=selected;
-      if(stage!==s){stage=s;background();}
+      if(stage!==s){stage=s;vineHit=null;background();}
       vines=v;
     },
     arrival(canvas,traveler,job,weapon,newcomer,newWeapon){
@@ -991,6 +1050,7 @@
     strike(kind,actor,impactDelay,protectedActor,healTarget,wardTarget){
       motion=reduced.matches?null:{kind,actor,impactDelay,protectedActor,healTarget,wardTarget,start:performance.now()};
     },
+    showVineHit(kind){vineHit={kind,start:performance.now()};},
     showDamage(receiver,amount,{blocked=0,match=null,protectedActor=null}={}){
       const damage=amount?'−'+amount:'0';
       const parts=[];
