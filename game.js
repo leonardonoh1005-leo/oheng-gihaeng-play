@@ -1478,7 +1478,7 @@
     window.battleArt.set(s.stage,s.vines,Object.fromEntries(Object.keys(s.equipped).map(id=>[id,combatGear(id)])),s.hp,soloNotice?marked:null,s.job,selected,s.elementTrace);
   }
   function toggle(i){if(inputLocked())return;s.locks[i]=!s.locks[i];render();}
-  // Unlock audio on the spin gesture. The notes start when the last reel lands.
+  // Unlock audio on the spin gesture for the moving reel and its landing chime.
   let reelAudio=null;
   function prepareReelAudio(){
     const Audio=window.AudioContext || window.webkitAudioContext;
@@ -1488,6 +1488,33 @@
       const audio=reelAudio;
       return audio.resume().then(()=>audio,()=>null);
     }catch{return null;}
+  }
+  async function tickMovingReel(animation,steps,ready){
+    const audio=await ready;
+    if(!audio)return;
+    let lastFace=0;
+    function follow(){
+      if(animation.playState==='finished' || animation.playState==='idle')return;
+      // The next face takes over as the border between tiles crosses the window's center.
+      const progress=animation.effect.getComputedTiming().progress ?? 0;
+      const face=Math.round(progress*steps);
+      if(face>lastFace && !document.hidden && audio.state==='running'){
+        const at=audio.currentTime, end=at+.024;
+        const click=audio.createOscillator(), gain=audio.createGain();
+        click.type='triangle';
+        click.frequency.setValueAtTime(1500,at);
+        click.frequency.exponentialRampToValueAtTime(450,end);
+        gain.gain.setValueAtTime(.0001,at);
+        gain.gain.exponentialRampToValueAtTime(.095,at+.002);
+        gain.gain.exponentialRampToValueAtTime(.0001,end);
+        click.connect(gain).connect(audio.destination);
+        click.onended=()=>{click.disconnect();gain.disconnect();};
+        click.start(at);click.stop(end);
+      }
+      lastFace=face;
+      requestAnimationFrame(follow);
+    }
+    requestAnimationFrame(follow);
   }
   async function soundTriple(ready){
     if(!ready)return;
@@ -1513,9 +1540,10 @@
     const nextHand=previous.map((key,i)=>s.locks[i]?key:pick());
     const held=previous.filter((_,i)=>s.locks[i]);
     const pairSpin=held.length===2 && held[0]===held[1];
-    const chime=nextHand.every(key=>key===nextHand[0])?prepareReelAudio():null;
+    const triple=nextHand.every(key=>key===nextHand[0]);
     s.heroQi-=10;
     rolling=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const audioReady=(rolling && pairSpin) || triple?prepareReelAudio():null;
     try{
       if(rolling){
         render();
@@ -1530,8 +1558,10 @@
             :[...Array.from({length:5+i},(_,n)=>keys[(start+n)%keys.length]),nextHand[i]];
           strip.innerHTML=frames.map(sprite).join('');
           btn.querySelector('.reel-window').append(strip);
-          return strip.animate([{transform:'translateY(0)'},{transform:'translateY(-'+(frames.length-1)*100+'%)'}],
-            {duration:pairSpin?1320:420+i*125,easing:pairSpin?'cubic-bezier(.16,.58,.27,1)':'cubic-bezier(.24,.52,.27,1)',fill:'forwards'}).finished;
+          const animation=strip.animate([{transform:'translateY(0)'},{transform:'translateY(-'+(frames.length-1)*100+'%)'}],
+            {duration:pairSpin?1320:420+i*125,easing:pairSpin?'cubic-bezier(.16,.58,.27,1)':'cubic-bezier(.24,.52,.27,1)',fill:'forwards'});
+          if(pairSpin && audioReady)tickMovingReel(animation,frames.length-1,audioReady);
+          return animation.finished;
         });
         await Promise.allSettled(spins);
       }
@@ -1540,7 +1570,7 @@
       s.hand=nextHand;
       $('live').textContent=log(()=>party[s.protagonist].name+t(' 내공 10 소모 · ')+describeHand());
       render();
-      soundTriple(chime);
+      if(triple)soundTriple(audioReady);
     }
   }
   let allocations=[];
