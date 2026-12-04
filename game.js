@@ -109,7 +109,12 @@
   placeAffinityPanel();
   const keys = Object.keys(elements);
   const feeds = {wood:'fire', fire:'earth', earth:'metal', metal:'water', water:'wood'};
-  const linkNames={earth:'잿불 성벽',metal:'광맥 베기',water:'은빛 샘',wood:'새싹 덩굴'};
+  const linkEffects={
+    earth:{name:'잿불 성벽',stat:'방어량',bonus:4},
+    metal:{name:'광맥 베기',stat:'기본 위력',bonus:4},
+    water:{name:'은빛 샘',stat:'회복량',bonus:4},
+    wood:{name:'새싹 덩굴',stat:'덩굴 지속',bonus:1}
+  };
   const traceNames={fire:'잿불',earth:'광맥',metal:'은 조각',water:'물웅덩이'};
   const checks = {wood:'earth', earth:'water', water:'fire', fire:'metal', metal:'wood'};
   const slotButtons = [...$('reels').querySelectorAll('button')];
@@ -219,8 +224,9 @@
   const inventory=$('inventory');
   function handEffects(weapon,action){
     const guarding=action.guarding;
+    const vineDuration=action.vineHit==='bind'?action.vinesAfter:weapon.vineDuration;
     return {
-      wood:[t('목 활 공격'),weapon.kind==='bow'?(isEnglish?'Vines · '+exchanges(weapon.vineDuration):'적 덩굴 '+weapon.vineDuration+'공방'):t('적에게 덩굴')],
+      wood:[t('목 활 공격'),weapon.kind==='bow'?(isEnglish?'Vines · '+exchanges(vineDuration):'적 덩굴 '+vineDuration+'공방'):t('적에게 덩굴')],
       fire:[t('화 창 공격'),s.vines?t('덩굴 점화'):t('불꽃 찌르기')],
       water:[t('방어 시'),guarding?t('총 회복 +')+action.heal:t('자기 체력 회복')],
       earth:[t('방어 시'),guarding?t('총 방어 ')+action.block:t('방어량 증가')],
@@ -1069,6 +1075,12 @@
     let vineHit=null;
     let baseDamage=0, heal=0, block=0, vinesAfter=Math.max(0,s.vines-1), title='', note='';
     const guarding=(skill?.action ?? s.move)==='guard';
+    const element=weaponElements[weapon.kind];
+    const elementalAction=has(element) && (elementRoles[element]==='공격'?isAttackMove():guarding);
+    const linkFrom=elementalAction && linkEffects[element] && feeds[s.elementTrace?.element]===element?s.elementTrace:null;
+    const nextTrace=elementalAction && traceNames[element]?{element,actor:s.actor}:null;
+    const linkEffect=linkFrom?linkEffects[element]:null;
+    const linkBonus=linkEffect?.bonus ?? 0;
     let healTarget=skill && s.job[s.actor]==='warden' && s.hp[s.protagonist]>0?s.protagonist:s.actor;
     if(skill?.aid){
       const living=Object.keys(s.hp).filter(id=>s.hp[id]>0);
@@ -1088,8 +1100,8 @@
       title=actor.name+' · '+actor.cover;
       note=t('이번 공방의 적 공격을 견디면 동료의 턴 종료 단독 공격을 대신 맞는다.');
     }else if(guarding){
-      block=(skill?.extraBlock ?? 0)+stats.defense+(weapon.guardBlock ?? 0)+scaled('earth',4)+(trait==='defense'?traitBonus:0);
-      const recovery=(weapon.guardHeal ?? 0)+scaled('water',stats.healing)+(trait==='healing'?traitBonus:0);
+      block=(skill?.extraBlock ?? 0)+stats.defense+(weapon.guardBlock ?? 0)+scaled('earth',4)+(trait==='defense'?traitBonus:0)+(element==='earth'?linkBonus:0);
+      const recovery=(weapon.guardHeal ?? 0)+scaled('water',stats.healing)+(trait==='healing'?traitBonus:0)+(element==='water'?linkBonus:0);
       heal=Math.min(recovery+(skill?.aid?stats.healing:skill?.extraHeal ?? 0),growthStats(healTarget).maxHp-s.hp[healTarget]);
       title=actor.name+' · '+(skill?.skill ?? t('기운 갈무리'));note=t('방어량 ')+block+(skillCover?' · '+party[s.markedTarget].name+t(' 엄호'):'');
       if(heal || has('water') || weapon.guardHeal)note+=' · '+party[healTarget].name+t(' 회복 +')+heal;
@@ -1097,12 +1109,12 @@
       const root=has('wood');
       if(root){
         vineHit='bind';
-        vinesAfter=Math.max(vinesAfter,weapon.vineDuration);
+        vinesAfter=Math.max(vinesAfter,weapon.vineDuration+linkBonus);
       }
       const base=attackPower+(root?2:0);
       baseDamage=base+(skill?6:0);
       title=actor.name+(skill?' · '+skill.skill:root?t(' · 덩굴 화살'):t(' · 기본 사격'));
-      note=skill?skill.effect:root?itemEffect(weapon):t('목 패가 없어 보통 화살을 쏜다.');
+      note=skill?skill.effect:root?(isEnglish?'Vines · '+exchanges(vinesAfter):'적 덩굴 '+vinesAfter+'공방'):t('목 패가 없어 보통 화살을 쏜다.');
     }else if(weapon.kind==='spear'){
       const fire=Boolean(skill) || has('fire'); const combo=s.vines&&fire;
       if(combo){
@@ -1115,7 +1127,7 @@
       note=skill?skill.effect:combo?t('화 창의 불이 목 활의 덩굴을 타고 번진다.'):fire?t('화 기운을 창끝에 싣는다.'):t('화 패가 없어 보통 창격을 쓴다.');
     }else if(weapon.kind==='sword'){
       const finisher=s.enemy<=foe.hp/2?(skill?.finishBonus ?? 0):0;
-      const base=attackPower+weapon.slashBonus+(skill?.slash ?? 0)+finisher;
+      const base=attackPower+weapon.slashBonus+(skill?.slash ?? 0)+finisher+linkBonus;
       baseDamage=skill || has('metal')?base:attackPower;
       block=skill?.parry ?? 0;
       title=actor.name+' · '+(skill?.skill ?? (has('metal')?t('강철 베기'):t('기본 베기')));
@@ -1125,11 +1137,12 @@
       title=actor.name+(weapon.kind==='shield'?t(' · 방패 밀치기'):t(' · 몸통 밀치기'));
       note=itemEffect(weapon);
     }
-    const element=weaponElements[weapon.kind];
-    const elementalAction=has(element) && (elementRoles[element]==='공격'?isAttackMove():guarding);
-    const linkFrom=elementalAction && feeds[s.elementTrace?.element]===element?s.elementTrace:null;
-    const nextTrace=elementalAction && traceNames[element]?{element,actor:s.actor}:null;
-    if(linkFrom)title+=' · '+t(linkNames[element]);
+    let linkLabel='';
+    if(linkFrom){
+      const unit=element==='wood'?(isEnglish?' exchange':'공방'):'';
+      linkLabel=t(linkEffect.name)+' ('+t(linkEffect.stat)+' +'+linkBonus+unit+')';
+      title+=' · '+linkLabel;
+    }
     const targetRelation=damageMatch((weaponElements[weapon.kind] || party[s.actor].element),foe.element);
     const damageFactor=targetRelation.factor;
     const beforeAffinity=Math.round(baseDamage*combatPower/100);
@@ -1138,7 +1151,7 @@
     const blocked=Math.min(incoming,block);
     const received=interrupted?0:incoming-blocked;
     const traitLabel=trait?elements[actor.element][1]+t(' 특성 · ')+(trait==='attack'?t('공격력'):trait==='defense'?t('방어량'):t('회복량'))+' +'+traitBonus:'';
-    return {supportId:support?supportId:null,guarding,traitLabel,damage,heal,healTarget,skillCover,block,vineHit,vinesAfter,linkFrom,nextTrace,title,note,received,path,relations,pathPowers,combatPower,targetRelation,damageFactor,beforeAffinity,incomingMatch,incoming,blocked,interrupted};
+    return {supportId:support?supportId:null,guarding,traitLabel,damage,heal,healTarget,skillCover,block,vineHit,vinesAfter,linkFrom,linkLabel,nextTrace,title,note,received,path,relations,pathPowers,combatPower,targetRelation,damageFactor,beforeAffinity,incomingMatch,incoming,blocked,interrupted};
   }
   function powerDelta(points){
     const sign=points>0?'+':points<0?'−':'±';
@@ -1362,7 +1375,7 @@
     $('cover').disabled=inputLocked()||!canCover(s.actor);
     $('coverCost').textContent=party[s.actor].cover?party[s.actor].cover+' '+coverUses(s.actor)+(s.actor==='hero'?t('개'):t('회')):t('엄호 기술 없음');
     if(f.linkFrom){
-      $('chain').textContent=elements[f.linkFrom.element][1]+' → '+elements[party[s.actor].element][1]+' · '+t(linkNames[party[s.actor].element]);
+      $('chain').textContent=elements[f.linkFrom.element][1]+' → '+elements[party[s.actor].element][1]+' · '+f.linkLabel;
     }else{
       $('chain').textContent=s.vines && weapon.kind==='spear'?(s.hand.includes('fire') || s.move==='skill' && s.job[s.actor]==='warrior'?t('목생화 · 점화 가능'):t('덩굴 · 화 패 필요')):itemEffect(weapon);
     }

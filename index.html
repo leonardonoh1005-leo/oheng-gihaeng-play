@@ -6,9 +6,9 @@
 <meta name="theme-color" content="#eeeadf">
 <title>오행기행</title>
 <link rel="stylesheet" href="style.css?v=attack-assist-1">
-<script defer src="locale.js?v=element-links-1"></script>
+<script defer src="locale.js?v=link-bonuses-1"></script>
 <script defer src="landscape.js?v=element-links-1"></script>
-<script defer src="game.js?v=element-links-1"></script>
+<script defer src="game.js?v=link-bonuses-1"></script>
 </head>
 <body>
 <svg class="element-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -148,6 +148,7 @@
 <dialog id="book" aria-labelledby="bookTitle"><div class="dialoghead language-header"><div class="eyebrow" id="bookTitle">전투 도감</div><button class="outline" data-language-toggle type="button" lang="en">EN</button><button class="close" aria-label="도감 닫기">닫기 ×</button></div><h2>강호의 다섯 기운</h2>
 <div class="guide-elements" aria-hidden="true"></div>
 <p>화 창의 잿불은 토 갑옷의 성벽으로, 토 갑옷의 광맥은 금 검의 칼날로, 금 검의 은 조각은 수 방패의 샘으로, 수 방패의 물은 목 활의 새싹으로 이어집니다. 자기 오행 패가 있을 때 목·화·금은 공격하고 수·토는 방어하세요. 다음 일행 행동이 상생하면 두 흔적이 이어집니다.</p>
+<p>화→토는 방어량 +4, 토→금은 검의 기본 위력 +4, 금→수는 회복량 +4, 수→목은 덩굴 지속 +1공방입니다. 검의 보너스에는 전투 위력과 적 상성을 적용합니다. 회복은 최대 체력까지만 적용됩니다.</p>
 <p>첫 칸이 출발점입니다. 1번이 2번에, 이어서 2번이 3번에 주는 영향만 읽습니다. 앞 기운이 다음 기운을 키우면 상생, 누르면 상극, 그 밖에는 영향 없음으로 표시합니다.</p>
 <p>위력은 100%에서 시작해 오른쪽으로 누적됩니다. 상생마다 50%p를 더하고, 상극마다 50%p를 뺍니다. 영향이 없으면 직전 위력을 이어받습니다. 예를 들어 수 → 목 → 목은 100% → 150% → 150%입니다.</p>
 <p>셋째 패에서 행동 인물로 이어지는 상성을 슬롯 위력에 더합니다. 지원을 쓴 공격은 셋째 패 → 지원 동료 → 행동 인물 순서로 계산합니다. 상생은 +50%p, 상극은 −50%p입니다. 합산한 전투 위력은 최소 0%입니다. 모든 공격은 전투 위력을 곱한 뒤 반올림하며, 토 패의 추가 방어량과 수 패의 회복량에도 전투 위력을 적용합니다.</p>
