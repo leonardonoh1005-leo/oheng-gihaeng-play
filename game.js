@@ -134,13 +134,35 @@
     const relation=elementRelation(attacker,defender);
     return {...relation,factor:(100-relation.change)/100};
   }
+  const tripleBonus=100;
   function evaluateHand(hand){
     const relations = hand.slice(1).map((right,i)=>elementRelation(hand[i],right));
     const powers = [100];
     for(const relation of relations){
       powers.push(powers[powers.length-1]+relation.change);
     }
-    return {relations,powers,finalPower:powers[powers.length-1]};
+    const triple=hand.every(element=>element===hand[0])?hand[0]:null;
+    const finalPower=powers[powers.length-1]+(triple?tripleBonus:0);
+    return {relations,powers,finalPower,triple};
+  }
+  function renderHandMatch(hand){
+    const held=s.hand.filter((_,i)=>s.locks[i]);
+    const heldPair=held.length===2 && held[0]===held[1];
+    const pair=!s.phase && !s.outcome && (rolling?heldPair:heroCanReroll())
+      ?s.hand.find((element,i)=>s.hand.indexOf(element)<i):null;
+    const triple=rolling?null:hand.triple;
+    const reels=$('reels'), badge=$('handMatch');
+    if(triple)reels.dataset.triple=triple;
+    else delete reels.dataset.triple;
+    badge.hidden=!(triple || pair);
+    $('tileHeading').hidden=!badge.hidden;
+    if(badge.hidden)return;
+    badge.dataset.kind=triple?'triple':'pair';
+    const label=elements[triple || pair][1];
+    const message=triple
+      ?label+t(' 삼연')+' +'+tripleBonus+(isEnglish?' pp':'%p')
+      :label+t(heldPair?' 삼연 확률 20%':' 두 장');
+    if(badge.textContent!==message)badge.textContent=message;
   }
   function renderRelations(relations){
     links.forEach((mark,i)=>{
@@ -1336,12 +1358,13 @@
       :t('남길 기운을 눌러 고정하세요. 다음 공방의 첫 스핀은 무료입니다.');
     const weapon=combatGear(s.actor), stats=growthStats(s.actor);
     const effects=handEffects(weapon,f);
+    renderHandMatch(hand);
     const tileNotes=[];
     s.hand.forEach((key,i)=>{
       const btn=slotButtons[i];
       const [,label,tone,tile]=elements[key];
       btn.style.setProperty('--tile',tile);btn.style.setProperty('--tone',tone);
-      const power=(i===2?t('최종 '):t('누적 '))+hand.powers[i]+'%';
+      const power=(i===2?t('최종 '):t('누적 '))+(i===2?hand.finalPower:hand.powers[i])+'%';
       const [condition,effect]=effects[key];
       const note=document.createElement('li');
       note.textContent=(i+1)+' · '+label+' · '+condition+' · '+effect;
@@ -1433,28 +1456,31 @@
   async function reroll(){
     if(inputLocked()||!heroCanReroll()||s.locks.every(Boolean))return;
     const previous=s.hand.slice();
-    s.heroQi-=10;s.hand=s.hand.map((k,i)=>s.locks[i]?k:pick());
+    const nextHand=previous.map((key,i)=>s.locks[i]?key:pick());
+    s.heroQi-=10;
     rolling=!matchMedia('(prefers-reduced-motion: reduce)').matches;
-    $('live').textContent=log(()=>party[s.protagonist].name+t(' 내공 10 소모 · ')+describeHand());
-    render();
-    if(!rolling)return;
     try{
-      const spins=slotButtons.map((btn,i)=>{
-        if(s.locks[i])return;
-        const strip=document.createElement('span');
-        strip.className='reel-strip';
-        const start=keys.indexOf(previous[i]);
-        const frames=Array.from({length:5+i},(_,n)=>keys[(start+n)%keys.length]);
-        frames.push(s.hand[i]);
-        strip.innerHTML=frames.map(sprite).join('');
-        btn.querySelector('.reel-window').append(strip);
-        const animation=strip.animate([{transform:'translateY(0)'},{transform:'translateY(-'+(frames.length-1)*100+'%)'}],
-          {duration:420+i*125,easing:'cubic-bezier(.24,.52,.27,1)',fill:'forwards'});
-        return animation.finished.finally(()=>strip.remove());
-      });
-      await Promise.allSettled(spins);
+      if(rolling){
+        render();
+        const spins=slotButtons.map((btn,i)=>{
+          if(s.locks[i])return;
+          const strip=document.createElement('span');
+          strip.className='reel-strip';
+          const start=keys.indexOf(previous[i]);
+          const frames=Array.from({length:5+i},(_,n)=>keys[(start+n)%keys.length]);
+          frames.push(nextHand[i]);
+          strip.innerHTML=frames.map(sprite).join('');
+          btn.querySelector('.reel-window').append(strip);
+          return strip.animate([{transform:'translateY(0)'},{transform:'translateY(-'+(frames.length-1)*100+'%)'}],
+            {duration:420+i*125,easing:'cubic-bezier(.24,.52,.27,1)',fill:'forwards'}).finished;
+        });
+        await Promise.allSettled(spins);
+      }
     }finally{
-      rolling=false;render();
+      rolling=false;
+      s.hand=nextHand;
+      $('live').textContent=log(()=>party[s.protagonist].name+t(' 내공 10 소모 · ')+describeHand());
+      render();
     }
   }
   let allocations=[];

@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#eeeadf">
 <title>오행기행</title>
-<link rel="stylesheet" href="style.css?v=attack-assist-1">
-<script defer src="locale.js?v=link-bonuses-1"></script>
+<link rel="stylesheet" href="style.css?v=tile-triples-1">
+<script defer src="locale.js?v=tile-triples-1"></script>
 <script defer src="landscape.js?v=element-links-1"></script>
-<script defer src="game.js?v=link-bonuses-1"></script>
+<script defer src="game.js?v=tile-triples-1"></script>
 </head>
 <body>
 <svg class="element-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -43,7 +43,7 @@
   <div id="affinityPath" aria-label="셋째 패에서 적까지의 상성" role="group"></div>
 </section>
 <div class="desk">
-<section class="panel"><div class="panel-title"><h2>기운 패</h2><span id="energy"></span></div><div class="reels" id="reels" role="group" aria-label="기운 세 칸과 인접한 기운의 관계">
+<section class="panel"><div class="panel-title"><h2 id="tileHeading">기운 패</h2><output id="handMatch" hidden aria-live="polite"></output><span id="energy"></span></div><div class="reels" id="reels" role="group" aria-label="기운 세 칸과 인접한 기운의 관계">
 <button type="button"></button><span class="link-mark" role="img"></span>
 <button type="button"></button><span class="link-mark" role="img"></span>
 <button type="button"></button>
@@ -159,7 +159,7 @@
 <p>동료가 단독 공격의 표적이면 자신의 행동 한 번으로 엄호할 수 있습니다. 미르는 호위패 1개, 연은 호위술 1회를 여정 동안 사용할 수 있습니다. 엄호를 확정할 때 소모하며, 이번 공방을 견디면 턴 끝에 자신의 오행 상성으로 피해를 대신 받습니다. 엄호자는 이 행동으로 공격하거나 방어량을 얻지 않습니다.</p>
 <p>공격을 확정하면 선택한 인물이 먼저 공격합니다. 적이 살아 있으면 예고한 기술로 그 인물을 한 번 공격합니다. 패 고정이나 재스핀 중에는 공방이 진행되지 않습니다. 적의 오행이 그 인물의 기운을 누르면 1.5배, 키워 주면 0.5배, 영향이 없으면 1배입니다. 기본 피해에 배율을 곱해 반올림하고 방어량을 뺀 만큼 그 인물의 체력만 줄어듭니다. 수 기운으로 방어하면 행동한 인물이 회복합니다. 체력이 0이 되면 행동과 지원이 중단되고, 합류한 일행 모두가 쓰러지면 패배합니다.</p>
 <div class="rule"><b>상생</b> 목 → 화 → 토 → 금 → 수 → 목</div><div class="rule"><b>상극</b> 목 → 토 → 수 → 화 → 금 → 목</div>
-<h3>한 수를 두는 법</h3><p>매 공방에 기운 세 칸을 무료로 받습니다. 필요한 칸을 고정하고 주인공의 내공 10을 써서 나머지를 다시 뽑을 수 있습니다. 동료의 차례에도 주인공이 재스핀을 맡습니다. 주인공이 쓰러지면 무료 패로 싸웁니다. 다시 뽑을 때 각 칸의 오행 확률은 각각 20%입니다.</p>
+<h3>한 수를 두는 법</h3><p>같은 오행 세 장은 삼연입니다. 두 연결을 계산한 뒤 슬롯 위력에 100%p를 한 번 더합니다. 무료 패와 재스핀 모두 적용되며, 행동을 확정할 때 가지고 있는 세 장으로 결정합니다. 같은 패 두 장을 고정하면 나머지 한 칸으로 삼연을 완성할 확률은 20%입니다.</p><p>매 공방에 기운 세 칸을 무료로 받습니다. 필요한 칸을 고정하고 주인공의 내공 10을 써서 나머지를 다시 뽑을 수 있습니다. 동료의 차례에도 주인공이 재스핀을 맡습니다. 주인공이 쓰러지면 무료 패로 싸웁니다. 다시 뽑을 때 각 칸의 오행 확률은 각각 20%입니다.</p>
 <p>목 패로 활을 쏘면 일반 목 활은 다음 한 공방, 희귀 목 활은 다음 두 공방 동안 덩굴이 남습니다. 그동안 화 패로 창을 쓰면 덩굴을 소모해 추가 피해를 줍니다. 희귀 공격 장비의 공격 보너스는 오행 배율을 계산하기 전에 더해집니다. 해당 패가 없어도 기본 공격이 가능합니다.</p>
 <p>목·화·금은 공격 속성입니다. 금 검은 금 패로 강철 베기를 씁니다. 수·토는 수비 속성으로, 어떤 장비든 방어하면 수 패는 자신을 회복시키고 토 패는 방어량을 더합니다. 수 방패의 회복과 토 갑옷의 방어 보너스는 해당 패 없이도 방어할 때 발동하며 패 효과와 합산됩니다. 속성의 역할과 관계없이 모든 패가 슬롯 상생·상극 계산에 참여합니다.</p>
 <p>행동하는 인물과 같은 속성 패가 하나라도 있으면 캐릭터 특성이 한 번 발동합니다. 목·화·금 인물은 기본 공격과 공격 기술의 공격력이 2 오릅니다. 수 인물은 방어할 때 회복량이 2, 토 인물은 방어량이 2 늘어납니다. 장비 속성과 무관하며 같은 패가 여러 장이어도 보너스는 한 번만 받습니다.</p>

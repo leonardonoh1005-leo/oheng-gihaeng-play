@@ -953,3 +953,16 @@ button.path-arrow{
 .power-summary .support-link[data-kind=feeds]{color:#b1e6a4}
 .power-summary .support-link[data-kind=checks]{color:#ffab99}
 #bagItems .other-element .item-art{filter:saturate(.45)}
+
+#handMatch{color:#ffe1a1;font:750 12px/1.15 system-ui}
+#handMatch[data-kind=pair]{color:#d5dabc;font-weight:600}
+#reels[data-triple=wood]{--match-glow:#bcdf81}
+#reels[data-triple=fire]{--match-glow:#ffb172}
+#reels[data-triple=earth]{--match-glow:#efd389}
+#reels[data-triple=metal]{--match-glow:#e1eefa}
+#reels[data-triple=water]{--match-glow:#9ae4fa}
+.field #reels[data-triple] button{border-color:var(--match-glow);box-shadow:inset 0 0 9px color-mix(in srgb,var(--match-glow) 36%,transparent),0 0 4px var(--match-glow)}
+@media(prefers-reduced-motion:no-preference){
+  #reels[data-triple] button{animation:triple-land .55s ease-out}
+  @keyframes triple-land{0%{transform:translateY(-3px);filter:brightness(1.45)}65%{transform:translateY(1px)}100%{transform:translateY(0)}}
+}
