@@ -294,6 +294,12 @@
     if(isEnglish)return 'Round '+s.round+' · '+(s.soloTarget?'Enemy extra strike':'Exchange '+(s.acted.size+1));
     return s.round+t('턴 · ')+(s.soloTarget?t('적 단독 공격'):(s.acted.size+1)+t('공방'));}
   function pick(){return keys[Math.floor(Math.random()*keys.length)];}
+  function maxHeroQi(level=s.growth[s.protagonist].level){
+    return 30+10*Math.floor(level/5);
+  }
+  function qiRecovery(amount){
+    return Math.min(amount,Math.max(0,maxHeroQi()-s.heroQi));
+  }
   function heroCanReroll(){return s.hp[s.protagonist]>0 && s.heroQi>=10;}
   function describeHand(){return s.hand.map(k=>elements[k][1]).join(' · ');}
   function log(describe){
@@ -558,7 +564,7 @@
     party={[protagonist]:createMember(protagonist,element)};
     $('effect').textContent='';
     pendingSupport=null;
-    s={protagonist,job:{},stage:0,round:1,exchange:1,markedTarget:null,coverer:null,attackSupportSpent:false,bag:{[party[protagonist].gear]:1,token:1},equipped:{[protagonist]:{weapon:party[protagonist].gear}},yeonCoverUses:1,roundGuard:{},acted:new Set(),hp:{[protagonist]:baseStats.maxHp},heroQi:30,enemy:encounters[0].hp,elementTrace:null,vines:0,move:'attack',actor:protagonist,phase:null,outcome:'',history:[]};
+    s={protagonist,job:{},stage:0,round:1,exchange:1,markedTarget:null,coverer:null,attackSupportSpent:false,bag:{[party[protagonist].gear]:1,token:1},equipped:{[protagonist]:{weapon:party[protagonist].gear}},yeonCoverUses:1,roundGuard:{},acted:new Set(),hp:{[protagonist]:baseStats.maxHp},heroQi:maxHeroQi(1),enemy:encounters[0].hp,elementTrace:null,vines:0,move:'attack',actor:protagonist,phase:null,outcome:'',history:[]};
     s.growth={[protagonist]:newGrowth(1)};
     refreshRoster();
     log(()=>t('홀로 청죽림에 들어섰다. ')+party[protagonist].name+' · '+elements[element][1]+t(' 기운'));
@@ -566,6 +572,8 @@
   }
   function nextStage(){
     s.stage++;
+    const recoveredQi=qiRecovery(10);
+    s.heroQi+=recoveredQi;
     s.attackSupportSpent=false;
     pendingSupport=null;
     const enc=encounters[s.stage];
@@ -573,7 +581,7 @@
     for(const id of Object.keys(s.hp)){
       if(s.hp[id]>0)s.hp[id]=Math.min(growthStats(id).maxHp,s.hp[id]+8);
     }
-    log(()=>encounters[s.stage].area+t(' 도착 · ')+encounters[s.stage].foe+t(' 출현. 살아 있는 일행은 각자 체력을 최대 8 회복했다.'));
+    log(()=>encounters[s.stage].area+t(' 도착 · ')+encounters[s.stage].foe+t(' 출현. 살아 있는 일행은 각자 체력을 최대 8 회복했다.')+' · '+party[s.protagonist].name+' '+t('내공 +')+recoveredQi);
     if(s.stage===1 && !party.yeon)recruitMember('yeon');
     else prepareBattle();
   }
@@ -1132,7 +1140,7 @@
       note=party[healTarget].name+t(' 회복 +')+heal+(skillCover?' · '+party[s.protagonist].name+t('의 단독 공격을 대신 받는다.'):'');
     }else if(skill && s.job[s.actor]==='mystic'){
       title=actor.name+' · '+skill.skill;
-      note=t('내공 +')+Math.min(10,30-s.heroQi)+t(' · 다음 공방 첫 패에 목 기운을 남긴다.');
+      note=t('내공 +')+qiRecovery(10)+t(' · 다음 공방 첫 패에 목 기운을 남긴다.');
     }else if(s.move==='cover'){
       title=actor.name+' · '+actor.cover;
       note=t('이번 공방의 적 공격을 견디면 동료의 턴 종료 단독 공격을 대신 맞는다.');
@@ -1347,7 +1355,7 @@
       xpBar.setAttribute('aria-valuetext',growth.xp+' / '+needed+t(' 경험치'));
     }
     $('foehp').textContent=s.enemy+' / '+enc.hp;$('enemybar').max=enc.hp;$('enemybar').value=s.enemy;$('enemybar').setAttribute('aria-label',t('적 체력 ')+s.enemy);
-    $('energy').textContent=party[s.protagonist].name+t(' 내공 ')+s.heroQi+' / 30';
+    $('energy').textContent=party[s.protagonist].name+t(' 내공 ')+s.heroQi+' / '+maxHeroQi();
     $('turn').textContent=turnLabel();
     const fieldStatus=[];
     if(s.vines)fieldStatus.push(isEnglish?'Entangled · '+exchanges(s.vines)+' left':'덩굴 · '+s.vines+'공방 남음');
@@ -1726,6 +1734,9 @@
     const table=document.createElement('table');
     const caption=table.createCaption();
     caption.append(memberLabel(id)+' ');
+    if(id===s.protagonist && maxHeroQi(after.level)>maxHeroQi(before.level)){
+      caption.append(t('최대 내공')+' '+maxHeroQi(before.level)+' → '+maxHeroQi(after.level)+' · ');
+    }
     const balance=document.createElement('small');
     balance.setAttribute('aria-live','polite');
     caption.append(balance);
@@ -1854,7 +1865,7 @@
     const record=isEnglish?'Ch. '+chapterNumber()+' · Stage '+chapterStep()+' · '+enc.foe+' · '+exchanges(s.exchange)+' in '+s.round+' round'+(s.round===1?'':'s'):chapterNumber()+'장 '+chapterStep()+'단계 · '+enc.foe+' · '+s.round+'턴 (총 '+s.exchange+'공방)';
     let info;
     if(outcome==='advance' && enc.afterStory!=='beacon'){
-      info=[record,enc.area+t(' 돌파'),t('다음 상대는 ')+next.foe+' ('+elements[next.element][1]+t(')입니다. 생존한 일행은 이동 중 체력을 최대 8 회복하며, 남은 내공은 이어집니다.'),s.stage===0?t('첫 동료 만나기'):t('다음 스테이지로')];
+      info=[record,enc.area+t(' 돌파'),t('다음 상대는 ')+next.foe+' ('+elements[next.element][1]+t(')입니다. 이동하면 생존한 일행은 체력을 최대 8, 미르는 내공을 최대 10 회복합니다.'),s.stage===0?t('첫 동료 만나기'):t('다음 스테이지로')];
     }else if(outcome==='advance'){
       info=[record,t('제1장 완료 · 봉화대 탈환'),t('적염호가 물러난 자리, 봉화대의 마른 장작이 등잔불을 기다린다.'),t('봉화에 불을 붙인다')];
     }else if(outcome==='win'){
@@ -1966,7 +1977,7 @@
       });
     }else if(channeling){
       await allyStep(title,skillMotion,()=>{
-        const gain=Math.min(10,30-s.heroQi);
+        const gain=qiRecovery(10);
         s.heroQi+=gain;
         return inBothLanguages(()=>t('내공 +')+gain+t(' · 다음 공방 첫 패 목'));
       });
