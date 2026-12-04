@@ -10,10 +10,10 @@
     };
     const encounters = [
       {stop:t('길목'),area:t('청죽림의 길목'),foe:t('산길 늑대'),element:'metal',hp:16,xp:12,attacks:[[t('발톱 할퀴기'),2],[t('도약 물기'),3]]},
-      {stop:t('돌문'),recruit:'yeon',area:t('돌문 고갯길'),foe:t('석갑수'),element:'earth',hp:46,xp:20,attacks:[[t('돌주먹'),6],[t('내려찍기'),10],[t('몸통 박치기'),5]]},
-      {stop:t('녹음'),recruit:'sorin',area:t('녹음 숲길'),foe:t('가시뿔 사슴'),element:'wood',hp:60,xp:24,attacks:[[t('앞발 차기'),7],[t('가시뿔 돌진'),11],[t('가지 휘두르기'),8]]},
-      {stop:t('월담'),recruit:'dam',area:t('월담 여울'),foe:t('월담 이무기'),element:'water',hp:76,xp:28,attacks:[[t('물결 치기'),8],[t('꼬리 후려치기'),10],[t('급류 물어뜯기'),12]]},
-      {stop:t('봉화'),recruit:'jin',area:t('봉화대 정상'),foe:t('적염호'),element:'fire',boss:true,hp:106,xp:36,attacks:[[t('잿불 발톱'),9],[t('화염 송곳니'),12],[t('불길 도약'),14]],solo:[t('홍련 포효'),13]}
+      {stop:t('돌문'),area:t('돌문 고갯길'),foe:t('석갑수'),element:'earth',hp:46,xp:20,attacks:[[t('돌주먹'),6],[t('내려찍기'),10],[t('몸통 박치기'),5]]},
+      {stop:t('녹음'),area:t('녹음 숲길'),foe:t('가시뿔 사슴'),element:'wood',hp:60,xp:24,attacks:[[t('앞발 차기'),7],[t('가시뿔 돌진'),11],[t('가지 휘두르기'),8]]},
+      {stop:t('월담'),area:t('월담 여울'),foe:t('월담 이무기'),element:'water',hp:76,xp:28,attacks:[[t('물결 치기'),8],[t('꼬리 후려치기'),10],[t('급류 물어뜯기'),12]]},
+      {stop:t('봉화'),area:t('봉화대 정상'),foe:t('적염호'),element:'fire',boss:true,hp:106,xp:36,attacks:[[t('잿불 발톱'),9],[t('화염 송곳니'),12],[t('불길 도약'),14]],solo:[t('홍련 포효'),13]}
     ];
     const moveLabels = {bow:t('목 활'),spear:t('화 창'),sword:t('금 검'),shield:t('수 방패'),armor:t('토 갑옷'),guard:t('방어'),cover:t('엄호')};
     const jobs={
@@ -145,6 +145,7 @@
     earth:{gear:'armor',jobs:['stoneGuard','earthWarden']},metal:{gear:'sword',jobs:['ironDuelist','moonBlade']},
     water:{gear:'shield',jobs:['tideMedic','waveGuard']}
   };
+  const levelRecruits = [['sorin',5],['dam',8],['jin',11]];
   let party={};
   function createMember(id,element){
     return {...paths[element],element,perLevel:characters[id].perLevel,wound:characters[id].wound,
@@ -304,7 +305,7 @@
     return {rewards,levelUps};
   }
   function newGrowth(level){
-    return {level,xp:0,points:0,spent:{maxHp:0,attack:0,defense:0,healing:0}};
+    return {level,xp:0,points:(level-1)*pointsPerLevel,spent:{maxHp:0,attack:0,defense:0,healing:0}};
   }
   function refreshRoster(){
     const ids=Object.keys(s.hp);
@@ -400,32 +401,48 @@
       if(s.hp[id]>0)s.hp[id]=Math.min(growthStats(id).maxHp,s.hp[id]+8);
     }
     log(()=>encounters[s.stage].area+t(' 도착 · ')+encounters[s.stage].foe+t(' 출현. 살아 있는 일행은 각자 체력을 최대 8 회복했다.'));
-    const recruit=enc.recruit;
+    if(s.stage===1 && !party.yeon)recruitMember('yeon');
+    else prepareBattle();
+  }
+  function continueAfterVictory(){
+    const next=party.yeon && levelRecruits.find(([id,level])=>!party[id] && s.growth[s.protagonist].level>=level);
+    if(next){
+      recruitMember(next[0]);
+    }else if(s.outcome){
+      result.showModal();
+    }else{
+      prepareBattle();
+    }
+  }
+  function recruitMember(recruit){
     const ally=createMember(recruit,pick());
     party[recruit]=ally;
-    s.growth[recruit]=newGrowth(1);
+    s.growth[recruit]=newGrowth(Math.max(1,s.growth[s.protagonist].level-2));
     s.hp[recruit]=growthStats(recruit).maxHp-(ally.wound ?? 0);
     s.equipped[recruit]=initialLoadout(ally.gear);
     s.bag[ally.gear]=(s.bag[ally.gear] ?? 0)+1;
-    s.actor=recruit;
-    s.move=elementRoles[ally.element]==='공격'?'attack':'guard';
+    if(!s.outcome){
+      s.actor=recruit;
+      s.move=elementRoles[ally.element]==='공격'?'attack':'guard';
+    }
+    refreshRoster();
     log(()=>ally.name+t(' 합류 · ')+elements[ally.element][1]+t(' 기운 · ')+moveLabels[ally.gear]);
     showArrival(recruit);
   }
   function showArrival(id){
     const ally=party[id], [,label,tone,tile]=elements[ally.element];
     $('arrivalTitle').textContent=ally.name+t(' 합류');
-    $('arrivalStory').textContent=[
-      t('늑대가 물러가자 죽림 너머에서 발소리가 들린다. “돌문까지, 같이 가도 될까?”'),
-      t('녹음으로 드는 징검다리에서 부상당한 나루지기가 손을 내민다. “숲길은 내가 안내하지.”'),
-      t('월담 여울 앞에서 길을 지키던 무인이 돌아선다. “강을 건널 때까지 등을 맡겨라.”'),
-      t('봉화대로 이어진 돌계단 위에서 한 무인이 기다린다. “마지막 고개는 함께 넘자.”')
-    ][s.stage-1];
+    $('arrivalStory').textContent={
+      yeon:t('늑대가 물러가자 죽림 너머에서 발소리가 들린다. “돌문까지, 같이 가도 될까?”'),
+      sorin:t('부상당한 나루지기 소린이 손을 내민다. “나도 길을 알아. 이젠 함께 가자.”'),
+      dam:t('길을 지키던 무인 담이 미르 곁에 선다. “이제부터 내게 등을 맡겨라.”'),
+      jin:t('미르의 소식을 들은 검객 진이 찾아온다. “다음 싸움은 함께하지.”')
+    }[id];
     $('arrivalAffinity').innerHTML=elementIcon(ally.element)+label+t(' 기운');
     $('arrivalAffinity').style.color=tone;
     $('arrivalAffinity').style.background=tile;
     $('arrivalGear').textContent=moveLabels[ally.gear]+' · Lv.'+s.growth[id].level;
-    $('travelTogether').textContent=isEnglish?'Travel to '+encounters[s.stage].area:encounters[s.stage].area+' 함께 가기';
+    $('travelTogether').textContent=t('일행에 맞이하기');
     $('arrival').showModal();
     const traveler=Object.keys(s.hp).find(member=>member!==id && s.hp[member]>0);
     window.battleArt.arrival($('arrivalScene'),traveler,s.job[traveler],outfitGear(traveler),id,items[ally.gear]);
@@ -1291,7 +1308,7 @@
   function showNextPromotion(){
     const id=promotionQueue[0];
     if(!id){
-      if(s.outcome)result.showModal();
+      if(s.outcome)continueAfterVictory();
       return;
     }
     const dialog=$('promotion');
@@ -1335,7 +1352,7 @@
     const record=isEnglish?'Stage '+(s.stage+1)+' · '+enc.foe+' · '+exchanges(s.exchange)+' in '+s.round+' round'+(s.round===1?'':'s'):(s.stage+1)+'단계 · '+enc.foe+' · '+s.round+'턴 (총 '+s.exchange+'공방)';
     let info;
     if(outcome==='advance'){
-      info=[record,enc.area+t(' 돌파'),t('다음 상대는 ')+next.foe+' ('+elements[next.element][1]+t(')입니다. 생존한 일행은 이동 중 체력을 최대 8 회복하며, 남은 내공은 이어집니다.'),s.stage===0?t('첫 동료 만나기'):t('다음 동료 만나기')];
+      info=[record,enc.area+t(' 돌파'),t('다음 상대는 ')+next.foe+' ('+elements[next.element][1]+t(')입니다. 생존한 일행은 이동 중 체력을 최대 8 회복하며, 남은 내공은 이어집니다.'),s.stage===0?t('첫 동료 만나기'):t('다음 스테이지로')];
     }else if(outcome==='win'){
       info=[record,t('제1장 완료 · 봉화대 탈환'),t('적염호가 물러나고 봉화가 다시 타오른다. 청죽림의 다섯 전투를 돌파했다.'),t('처음부터 다시')];
     }else{
@@ -1353,6 +1370,8 @@
     render();
     if(levelUps.length){
       openAllocation(levelUps);
+    }else if(outcome!=='lose'){
+      continueAfterVictory();
     }else{
       result.showModal();
     }
@@ -1555,8 +1574,8 @@
     if(!$('arrival').open)return;
     $('arrival').close();
     window.battleArt.endArrival();
-    refreshRoster();
-    prepareBattle();
+    render();
+    continueAfterVictory();
   };
   $('heroForm').onchange=renderStarter;
   $('heroForm').onsubmit=e=>{
