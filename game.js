@@ -13,7 +13,12 @@
       {stop:t('돌문'),area:t('돌문 고갯길'),foe:t('석갑수'),element:'earth',hp:46,xp:20,attacks:[[t('돌주먹'),6],[t('내려찍기'),10],[t('몸통 박치기'),5]]},
       {stop:t('녹음'),area:t('녹음 숲길'),foe:t('가시뿔 사슴'),element:'wood',hp:60,xp:24,attacks:[[t('앞발 차기'),7],[t('가시뿔 돌진'),11],[t('가지 휘두르기'),8]]},
       {stop:t('월담'),area:t('월담 여울'),foe:t('월담 이무기'),element:'water',hp:76,xp:28,attacks:[[t('물결 치기'),8],[t('꼬리 후려치기'),10],[t('급류 물어뜯기'),12]]},
-      {stop:t('봉화'),area:t('봉화대 정상'),foe:t('적염호'),element:'fire',boss:true,hp:106,xp:36,attacks:[[t('잿불 발톱'),9],[t('화염 송곳니'),12],[t('불길 도약'),14]],solo:[t('홍련 포효'),13]}
+      {stop:t('봉화'),area:t('봉화대 정상'),foe:t('적염호'),element:'fire',boss:true,hp:106,xp:36,attacks:[[t('잿불 발톱'),9],[t('화염 송곳니'),12],[t('불길 도약'),14]],solo:[t('홍련 포효'),13],afterStory:'beacon'},
+      {stop:t('갈대길'),area:t('산 아래 갈대길'),foe:t('갈대 왜가리'),element:'wood',hp:68,xp:32,attacks:[[t('부리 쪼기'),7],[t('날개치기'),9]],afterStory:'village'},
+      {stop:t('옛 선착장'),area:t('안개 선착장'),foe:t('뻘갑게'),element:'earth',hp:82,xp:36,attacks:[[t('집게 물기'),8],[t('갯벌 밀기'),11]],afterStory:'reunion'},
+      {stop:t('장터'),area:t('저녁 장터'),foe:t('등불 도깨비'),element:'fire',hp:94,xp:40,attacks:[[t('등불 흔들기'),9],[t('불똥 튀기기'),12]]},
+      {stop:t('물골목'),area:t('물잠긴 골목'),foe:t('비늘잉어'),element:'metal',hp:108,xp:44,attacks:[[t('비늘 쓸기'),10],[t('꼬리 내려치기'),13]]},
+      {stop:t('뱃고리'),area:t('침수된 나루'),foe:t('침수된 나루의 용왕'),element:'water',hp:145,xp:48,attacks:[[t('물살 할퀴기'),11],[t('소용돌이'),14],[t('용꼬리 후리기'),16]],afterStory:'freed',boss:true,solo:[t('침수 해일'),17]}
     ];
     const moveLabels = {bow:t('목 활'),spear:t('화 창'),sword:t('금 검'),shield:t('수 방패'),armor:t('토 갑옷'),guard:t('방어'),cover:t('엄호')};
     const jobs={
@@ -270,6 +275,10 @@
     else s.hand=[pick(),pick(),pick()];
     s.locks=[false,false,false];
   }
+  const stagesPerChapter=5;
+  const chapterTitles=['제1장 · 청죽림','제2장 · 물 위에 돌아온 마을'];
+  function chapterNumber(){return Math.floor(s.stage/stagesPerChapter)+1;}
+  function chapterStep(){return s.stage%stagesPerChapter+1;}
   const pointsPerLevel=2;
   const pointValue={maxHp:3,attack:1,defense:1,healing:1};
   const baseStats={maxHp:24,attack:4,defense:4,healing:4};
@@ -1044,10 +1053,10 @@
       $('effect').textContent=(step.detail ?? step.label)[language];
       $('live').textContent=phaseText+(step.detail?' · '+step.detail[language]:'');
     }
-    $('chapter').textContent=t('제1장 · 청죽림　')+(s.stage+1)+' / '+encounters.length+t('단계')+(enc.boss?t(' · 최종 보스전'):'');
-    $('chapter').dataset.short=(s.stage+1)+' / '+encounters.length+(enc.boss?' · '+(isEnglish?'Boss':'보스'):'');
+    $('chapter').textContent=t(chapterTitles[chapterNumber()-1])+'　'+chapterStep()+' / '+stagesPerChapter+t('단계')+(enc.boss?t(' · 최종 보스전'):'');
+    $('chapter').dataset.short=(isEnglish?'Ch. '+chapterNumber():chapterNumber()+'장')+' · '+chapterStep()+' / '+stagesPerChapter+(enc.boss?' · '+(isEnglish?'Boss':'보스'):'');
     $('location').textContent=enc.area;
-    $('route').innerHTML=encounters.map((step,i)=>i===s.stage?'<strong aria-current="step">'+step.stop+'</strong>':'<span>'+step.stop+(i<s.stage?' ✓':'')+'</span>').join('<i></i>');
+    $('route').innerHTML=encounters.slice(s.stage-chapterStep()+1,chapterNumber()*stagesPerChapter).map((step,i)=>i===chapterStep()-1?'<strong aria-current="step">'+step.stop+'</strong>':'<span>'+step.stop+(i<chapterStep()-1?' ✓':'')+'</span>').join('<i></i>');
     $('affinity').innerHTML=elementIcon(enc.element)+(enc.boss?t('최종 보스 · '):'')+elements[enc.element][1]+t(' 속성');$('foe').textContent=enc.foe;
     for(const id of Object.keys(s.hp)){
       const hp=s.hp[id], maxHp=growthStats(id).maxHp, meter=$(id+'Bar');
@@ -1349,12 +1358,14 @@
     if(s.outcome)return;
     s.outcome=outcome;
     const enc=encounters[s.stage], next=encounters[s.stage+1];
-    const record=isEnglish?'Stage '+(s.stage+1)+' · '+enc.foe+' · '+exchanges(s.exchange)+' in '+s.round+' round'+(s.round===1?'':'s'):(s.stage+1)+'단계 · '+enc.foe+' · '+s.round+'턴 (총 '+s.exchange+'공방)';
+    const record=isEnglish?'Ch. '+chapterNumber()+' · Stage '+chapterStep()+' · '+enc.foe+' · '+exchanges(s.exchange)+' in '+s.round+' round'+(s.round===1?'':'s'):chapterNumber()+'장 '+chapterStep()+'단계 · '+enc.foe+' · '+s.round+'턴 (총 '+s.exchange+'공방)';
     let info;
-    if(outcome==='advance'){
+    if(outcome==='advance' && enc.afterStory!=='beacon'){
       info=[record,enc.area+t(' 돌파'),t('다음 상대는 ')+next.foe+' ('+elements[next.element][1]+t(')입니다. 생존한 일행은 이동 중 체력을 최대 8 회복하며, 남은 내공은 이어집니다.'),s.stage===0?t('첫 동료 만나기'):t('다음 스테이지로')];
-    }else if(outcome==='win'){
+    }else if(outcome==='advance'){
       info=[record,t('제1장 완료 · 봉화대 탈환'),t('적염호가 물러난 자리, 봉화대의 마른 장작이 등잔불을 기다린다.'),t('봉화에 불을 붙인다')];
+    }else if(outcome==='win'){
+      info=[record,t('제2장 완료 · 풀려난 나룻배'),t('용왕이 물러나고 뱃줄이 느슨해진다. 소린이 어머니에게 손을 내민다.'),t('배를 물에 띄운다')];
     }else{
       info=[record,t('전투 패배'),t('일행이 쓰러졌습니다. 다시 도전하면 청죽림의 길목에서 시작합니다.'),t('다시 도전')];
     }
@@ -1580,11 +1591,17 @@
   const storyBeats={
     opening:['꺼진 봉화','오늘 밤, 미르는 고개를 넘어오는 약장수 일행을 마중하기로 했다. 그런데 길잡이가 되어 줄 봉화가 보이지 않는다. 미르는 등잔에 불을 붙였다. “길을 잃기 전에 내가 먼저 올라가야겠다.”','봉화대로 출발'],
     beacon:['다시 타오른 봉화','등잔의 마지막 불씨가 마른 장작에 옮겨붙는다. 잠시 뒤, 고갯길 저편에 등불이 하나둘 나타난다. 약장수들이 불빛을 따라 무사히 돌아왔다.','산 아래를 바라본다'],
-    bell:['물안개 속의 종소리','뎅―. 산 아래 물안개 속에서 저녁 종이 한 번 울린다. 미르는 등잔을 내린다. 저곳의 종루는 삼십 년 전, 마을과 함께 물에 잠겼다.','처음부터 다시']
+    bell:['물안개 속의 종소리','뎅―. 산 아래 물안개 속에서 저녁 종이 한 번 울린다. 미르는 등잔을 내린다. 저곳의 종루는 삼십 년 전, 마을과 함께 물에 잠겼다.','산 아래 나루로'],
+    descent:["종소리를 따라","“저 종은 우리 나루에서 울리던 종이에요.” 나루지기 소린이 갈대 사이로 난 샛길을 가리킨다. 미르는 등잔을 낮춰 발밑을 비춘다. 둘은 물소리가 들리는 쪽으로 산을 내려간다.","갈대길로 내려간다"],
+    village:["물 위에 돌아온 마을","물안개가 걷히자 물 위로 기와지붕과 장터의 등불이 드러난다. 소린이 선착장 기둥에서 세 줄의 칼자국을 더듬는다. “맨 위의 금은 내가 그었어요. 엄마가 이제 혼자 노를 저어도 된다고 한 날이요.”","선착장을 건넌다"],
+    reunion:["물새야, 여기 있었니","“물새야, 여기 있었니? 이 매듭 좀 잡아 다오.” 생선 광주리를 묶던 여인이 끈 한쪽을 내민다. 소린은 보지도 않고 매듭을 맨다. “엄마, 나 이제 혼자서도 배 몰아.” 여인이 소린의 굳은살 박인 손을 오래 쥔다.","어머니와 나루로 간다"],
+    freed:["빈 배 한 척","소린이 배를 기둥에 바짝 댄다. “엄마, 이번엔 내가 태워 줄게.” 어머니가 광주리를 내려놓고 딸의 손을 잡는다. 그때 종루에서 밧줄이 팽팽하게 당겨진다.","종루를 돌아본다"],
+    repeat:["다시, 저녁 장터","뎅―. 붙잡았던 손이 비어 있다. 장터에서 어머니가 아까 그 광주리를 묶으며 부른다. “물새야, 여기 있었니? 이 매듭 좀 잡아 다오.” 소린의 손에는 방금 둘이 묶었던 끈이 아직 남아 있다.","처음부터 다시"]
   };
   const story=$('chapterStory');
   function renderStoryText(){
     const [title,body,action]=storyBeats[story.dataset.beat];
+    $('storyChapter').textContent=t(chapterTitles[['opening','beacon','bell'].includes(story.dataset.beat)?0:1]);
     $('storyTitle').textContent=t(title);
     $('storyText').textContent=t(body);
     $('storyNext').textContent=t(action);
@@ -1618,15 +1635,20 @@
   story.addEventListener('cancel',e=>e.preventDefault());
   $('storyNext').onclick=()=>{
     const beat=story.dataset.beat;
-    if(beat==='beacon'){
+    if(beat==='beacon' || beat==='freed'){
       soundValleyBell();
-      showStory('bell');
+      showStory(beat==='beacon'?'bell':'repeat');
+      return;
+    }
+    if(beat==='bell'){
+      showStory('descent');
       return;
     }
     story.close();
     window.battleArt.endChapterScene();
     if(beat==='opening')start($('heroForm').elements.affinity.value);
-    else showHeroSelect();
+    else if(beat==='repeat')showHeroSelect();
+    else nextStage();
   };
   $('heroForm').onchange=renderStarter;
   $('heroForm').onsubmit=e=>{
@@ -1638,8 +1660,9 @@
   $('heroSelect').addEventListener('cancel',e=>e.preventDefault());
   $('next').onclick=()=>{
     result.close();
-    if(s.outcome==='advance')nextStage();
-    else if(s.outcome==='win')showStory('beacon');
+    const beat=encounters[s.stage].afterStory;
+    if(s.outcome!=='lose' && beat)showStory(beat);
+    else if(s.outcome==='advance')nextStage();
     else showHeroSelect();
   };
   function renderGuide(){

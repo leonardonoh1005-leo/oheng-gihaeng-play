@@ -31,13 +31,28 @@
       for(let k=0;k<3;k++)poly(art,[[tip-dir*k*3,y-7+k],[tip+dir*(6-k*2),y-14+k*3],[tip+dir*(2-k*2),y-7+k]],color);
     }
   }
+  function stiltHouse(c,x,y,market){
+    rect(c,x-12,y-14,25,12,'#71695b');
+    rect(c,x-11,y-2,3,7,'#484c47');rect(c,x+8,y-2,3,7,'#484c47');
+    poly(c,[[x-18,y-14],[x-10,y-17],[x-2,y-24],[x+4,y-22],[x+10,y-17],[x+18,y-14]],market?'#79584d':'#415a5e');
+    rect(c,x-8,y-10,5,5,'#e8bd79');rect(c,x+2,y-11,6,9,'#484f4a');
+    if(market){rect(c,x+12,y-13,2,4,'#756246');rect(c,x+10,y-10,6,6,'#e69654');}
+  }
+  function timberPier(c,x,y,width,depth){
+    rect(c,x,y,width,depth,'#786d5c');
+    for(let i=0;i<width;i+=14){
+      line(c,x+i,y+1,x+i-3,y+depth-1,'#514f47');
+      rect(c,x+i+3,y+3,2,1,'#bca483');
+    }
+    rect(c,x,y+depth-2,width,3,'#4b4b41');
+  }
   function background(){
     const width = terrain.width;
     bg.width=width; bg.height=160;
     const rng=random(532+stage);
-    const skies=['#b6d1ba','#dec3a0','#b2ca94','#96b4c4','#c78066'];
+    const skies=['#b6d1ba','#dec3a0','#b2ca94','#96b4c4','#c78066','#a1b9b5','#a6bdb9','#d3b293','#8da7ac','#6e929e'];
     rect(art,0,0,width,160,skies[stage]);
-    art.fillStyle=['#f9dfa1','#f8d19b','#eff2bb','#e3f2e6','#ffc26f'][stage];art.beginPath();art.arc(width*.65,27,12,0,Math.PI*2);art.fill();
+    art.fillStyle=['#f9dfa1','#f8d19b','#eff2bb','#e3f2e6','#ffc26f','#dce9cd','#e9dfc1','#ffe1b1','#e0e8d9','#c0d9d7'][stage];art.beginPath();art.arc(width*.65,27,12,0,Math.PI*2);art.fill();
     for(let j=0;j<25;j++) rect(art,rng()*width,rng()*72,12+rng()*40,1,stage?'#ead4ae':'#cbd9be');
     const pal=stage?['#b3ae9b','#929b90','#677e73']:['#9bb8a8','#7ea399','#5b8780'];
     for(let layer=0;layer<3;layer++){
@@ -71,6 +86,12 @@
       for(let i=0;i<8;i++)bamboo(edge+(edge?-1:1)*rng()*width*.075,138+rng()*24,70+rng()*90,'#2f584f',edge?-1:1);
     }
     for(let i=0;i<width/5;i++){const x=rng()*width,y=145+rng()*16;line(art,x,y,x-2,y-3-rng()*4,'#496b55');}
+    if(stage>=5){
+      // Houses stand on piles along the flooded bank; the fighters stand on the pier.
+      for(let x=28;x<width;x+=64)stiltHouse(art,x,85,stage===7);
+      for(let i=0;i<16;i++)rect(art,rng()*width,87+rng()*14,15+rng()*40,1,'#c4d1c4');
+      timberPier(art,0,106,width,25);
+    }
     paintTerrain();
   }
 
@@ -325,9 +346,35 @@
   }
   function beast(x,y,t,pose){
     ctx.save();ctx.translate(x,y);
-    ctx.fillStyle='#526456aa';ctx.beginPath();ctx.ellipse(0,2,[13,19,16,20,25][stage],3,0,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#526456aa';ctx.beginPath();ctx.ellipse(0,2,[13,19,16,20,25,13,19,12,19,26][stage],3,0,0,Math.PI*2);ctx.fill();
     ctx.translate(0,-(pose?.lift ?? 0));ctx.rotate(-(pose?.reach ?? 0)*.18);
-    if(stage===1){
+    if(stage===5){
+      for(const x of [-5,4])line(ctx,x,-13,x-2,1,'#705f4a',2);
+      poly(ctx,[[-9,-22],[10,-24],[17,-29],[9,-16],[-4,-12],[-12,-16]],'#9ea694');
+      line(ctx,-9,-17,-13,-30,'#d5d8be',4);
+      poly(ctx,[[-15,-33],[-9,-32],[-9,-28],[-24,-29]],'#dcc395');
+      rect(ctx,-15,-32,2,1,'#293b39');
+    }else if(stage===6){
+      for(const dir of [-1,1]){
+        for(const y of [-9,-6,-3])line(ctx,dir*9,y,dir*(21+y/3),y+4,'#745647',2);
+        line(ctx,dir*9,-10,dir*20,-18,'#9d7155',3);
+        poly(ctx,[[dir*16,-18],[dir*18,-26],[dir*20,-21],[dir*25,-25],[dir*23,-17]],'#c38c65');
+      }
+      poly(ctx,[[-15,-10],[-10,-20],[6,-22],[15,-13],[11,-6],[-8,-5]],'#ae8968');
+      rect(ctx,-10,-20,3,2,'#f4d897');
+    }else if(stage===7){
+      const y=Math.round(Math.sin(t)*2);
+      ctx.translate(0,y);line(ctx,0,-27,2,-33,'#b29865',2);
+      poly(ctx,[[-7,-28],[6,-28],[13,-21],[11,-12],[5,-7],[-7,-8],[-12,-15],[-13,-21]],'#ce754d');
+      rect(ctx,-7,-25,13,15,'#f4ba66');rect(ctx,-6,-20,3,3,'#624237');rect(ctx,2,-20,3,3,'#624237');
+      for(const x of [-4,3])line(ctx,x,-8,x+2,-2,'#d79156',2);
+    }else if(stage===8){
+      poly(ctx,[[12,-15],[24,-24],[22,-14],[25,-9],[13,-11]],'#9b826c');
+      poly(ctx,[[-19,-14],[-9,-23],[7,-23],[16,-15],[10,-8],[-5,-7]],'#b78c67');
+      poly(ctx,[[-6,-22],[-1,-29],[8,-24],[11,-21]],'#796d61');
+      for(const x of [-5,1,7])line(ctx,x,-19,x+2,-15,'#f2cf96',2);
+      rect(ctx,-13,-17,3,2,'#2c4244');
+    }else if(stage===1){
       const rock=(x,y,s)=>{poly(ctx,[[x-s,y-3],[x-s+3,y-s],[x+3,y-s-2],[x+s,y-3],[x+s-2,y+3],[x-3,y+5]],'#635f50');poly(ctx,[[x-s+2,y-4],[x-s+4,y-s+1],[x+2,y-s],[x+4,y-5],[x-3,y]],'#9e9879');};
       rock(-8,-3,5);rock(8,-2,6);rock(0,-15,14);rock(-13-8*(pose?.reach ?? 0),-13,8);rock(14,-14,8);rock(-2,-29,8);rect(ctx,-8,-33,3,2,'#ffe29b');rect(ctx,-3,-33,2,2,'#ffe29b');
     }else if(stage===2){
@@ -339,7 +386,13 @@
         poly(ctx,[[x-4,-34],[x-8,-41],[x-3,-39]],'#54834b');
       }
       rect(ctx,-16,-26,2,2,'#ffdb83');
-    }else if(stage===3){
+    }else if(stage===3 || stage===9){
+      if(stage===9){
+        ctx.scale(1.24,1.14);
+        poly(ctx,[[-17,-32],[-21,-41],[-14,-38],[-11,-43],[-8,-37],[-4,-40],[-5,-31]],'#e6c480');
+        line(ctx,-16,-27,-26,-23,'#e7d3a1',2);
+        for(const [x,y] of [[2,-7],[9,-5],[17,-8]])poly(ctx,[[x-2,y],[x+2,y-10],[x+5,y-1]],'#b4d4be');
+      }
       const sway=2*Math.sin(t);
       ctx.lineJoin='round';
       for(const [color,thick] of [['#305b63',10],['#6ca5a2',6]]){
@@ -708,7 +761,7 @@
     const beastX=Math.round(enemy?pose.x:foeX+recoil), beastY=ground+Math.round(Math.sin(t+1)*.7);
     beast(beastX,beastY,t,enemy?pose:null);
     if(combatPopup?.receiver==='enemy'){
-      popupHead=[beastX-8,beastY-[27,39,42,39,41][stage]];
+      popupHead=[beastX-8,beastY-[27,39,42,39,41,38,28,34,30,49][stage]];
     }
     if(motion){
       const ally=kind==='earthRing'?(motion.wardTarget ?? actor):motion.healTarget;
@@ -763,6 +816,39 @@
   document.addEventListener('game-language-change',()=>{
     if(combatPopup)layoutPopup(combatPopup);
   });
+  function ferrymother(c,x,y){
+    // Silver bun, plum jacket and a tied fish basket.
+    rect(c,x-5,y-9,4,10,'#384a4c');rect(c,x+1,y-9,4,10,'#384a4c');
+    poly(c,[[x-5,y-25],[x+4,y-25],[x+10,y-5],[x-9,y-5]],'#8a626f');
+    rect(c,x-5,y-19,10,2,'#cab390');rect(c,x-6,y-34,11,10,'#ceac91');
+    rect(c,x-6,y-35,12,4,'#c1c5b3');rect(c,x+4,y-38,5,6,'#929c96');
+    line(c,x-4,y-21,x-11,y-16,'#c9a991',3);
+    poly(c,[[x-21,y-12],[x-6,y-12],[x-8,y-4],[x-18,y-4]],'#ae8760');
+    line(c,x-18,y-12,x-14,y-17,'#d3b489');line(c,x-14,y-17,x-8,y-12,'#d3b489');
+  }
+  function drawFerryStory(c,beat,t){
+    const market=['reunion','repeat'].includes(beat), boarding=beat==='freed';
+    for(const x of [42,94,152,211,270,318])stiltHouse(c,x,97,market);
+    for(let i=0;i<9;i++)rect(c,(i*49+t*4)%336-16,88+(i%4)*4,48,2,'#bbc9bc');
+    timberPier(c,0,111,boarding?188:336,22);
+    const step=beat==='descent'?Math.min(t,2)*9:0;
+    if(boarding){
+      poly(c,[[168,118],[197,123],[267,123],[284,114],[274,132],[188,133]],'#594c41');
+      line(c,174,120,278,120,'#c4a376',2);
+    }
+    fighter(c,market?49:70+step,119,'hero',partyJobs.hero,equipment.hero || {kind:'unarmed'},null);
+    fighter(c,boarding?195:market?145:118+step,boarding?121:118,'sorin',partyJobs.sorin,equipment.sorin || {kind:'unarmed'},null);
+    if(market || boarding)ferrymother(c,boarding?171:beat==='repeat'?246:171,118);
+    if(beat==='village'){
+      rect(c,147,88,8,39,'#635849');
+      for(const y of [96,101,107])line(c,147,y,154,y-2,'#dcc19b');
+    }
+    if(market){
+      rect(c,219,101,60,4,'#8e745b');rect(c,221,105,3,12,'#5c5547');
+      for(const x of [228,249,263])poly(c,[[x-6,100],[x-8,93],[x+6,93],[x+4,100]],'#b49668');
+      if(beat==='repeat')line(c,151,103,158,109,'#e4c48d',2);
+    }
+  }
   let storyFrame=0;
   function chapterScene(canvas,beat){
     cancelAnimationFrame(storyFrame);
@@ -787,6 +873,10 @@
       }
       rect(c,0,96,w,48,'#476b73');
       for(let i=0;i<100;i++)rect(c,rng()*w,96+rng()*48,2+rng()*12,1,'#68868a');
+      if(!opening && !valley && beat!=='beacon'){
+        drawFerryStory(c,beat,t);
+        return schedule();
+      }
       if(valley){
         // The flooded belfry is barely visible above the water.
         rect(c,159,93,3,11,'#364c51');rect(c,175,93,3,11,'#364c51');
