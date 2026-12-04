@@ -122,7 +122,7 @@
   }
   let equipment={}, partyHp={};
   let arrivalFrame=0;
-  let markedTarget=null, selectedActor=null, combatPopup=null;
+  let markedTarget=null, selectedActor=null, combatPopup=null, enemyPopup=null;
   let partyJobs={};
   const outfits={
     warrior:{coat:'#b93e32',shade:'#672e35',height:38},
@@ -893,6 +893,7 @@
     const casting=['healingFlow','gatherQi','spring','waterWall','stoneWall','earthRing'].includes(kind);
     const recoil=pose && !casting?5*Math.sin(Math.PI*progress(time,1,1.5)):0;
     if(combatPopup && now-combatPopup.start>=760)combatPopup=null;
+    if(enemyPopup && now-enemyPopup.start>=760)enemyPopup=null;
     let markerHead,popupHead;
     function drawMember(id){
       const yeon=id==='yeon', active=id===actor;
@@ -915,9 +916,6 @@
     const beastX=Math.round(enemy?pose.x:foeX+recoil), beastY=ground+Math.round(Math.sin(t+1)*.7);
     if(vineHit && now-vineHit.start>=740)vineHit=null;
     beast(beastX,beastY,t,enemy?pose:null,now);
-    if(combatPopup?.receiver==='enemy'){
-      popupHead=[beastX-8,beastY-[27,39,42,39,41,38,28,34,30,49][stage]];
-    }
     if(motion){
       const ally=kind==='earthRing'?(motion.wardTarget ?? actor):motion.healTarget;
       drawEffect(ctx,kind,time,pose?.x ?? origin,ground+memberDepth(actor),ground-16,
@@ -944,6 +942,11 @@
         offset=(distance>0?-gap:gap)-distance;
       }
       targetMarker(...markerHead,offset);
+    }
+    if(enemyPopup){
+      const margin=enemyPopup.halfWidth+2;
+      const x=Math.max(margin,Math.min(width-margin,beastX-8));
+      drawCombatPopup(x,beastY-[27,39,42,39,41,38,28,34,30,49][stage],enemyPopup,now);
     }
     if(popupHead)drawCombatPopup(...popupHead,combatPopup,now);
     frame=requestAnimationFrame(draw);
@@ -972,6 +975,7 @@
   }
   document.addEventListener('game-language-change',()=>{
     if(combatPopup)layoutPopup(combatPopup);
+    if(enemyPopup)layoutPopup(enemyPopup);
   });
   function ferrymother(c,x,y){
     // Silver bun, plum jacket and a tied fish basket.
@@ -1077,8 +1081,10 @@
     drawStory(start);
   }
   function showPopup(receiver,parts,protectedActor=null){
-    combatPopup={receiver,parts,protectedActor,start:performance.now()};
-    layoutPopup(combatPopup);
+    const popup={receiver,parts,protectedActor,start:performance.now()};
+    layoutPopup(popup);
+    if(receiver==='enemy')enemyPopup=popup;
+    else combatPopup=popup;
   }
   window.battleArt={
     chapterScene,

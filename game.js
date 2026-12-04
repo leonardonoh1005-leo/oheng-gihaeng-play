@@ -134,7 +134,14 @@
     const relation=elementRelation(attacker,defender);
     return {...relation,factor:(100-relation.change)/100};
   }
-  const tripleBonus=100;
+  const triplePower=300;
+  const tripleEffects={
+    wood:{label:'덩굴 최소 2공방',duration:2},
+    fire:{label:'추가 피해 +6',damage:6},
+    earth:{label:'방어량 +6',block:6},
+    metal:{label:'반격 차단',cancelCounter:true},
+    water:{label:'최대 6 추가 회복',heal:6}
+  };
   function evaluateHand(hand){
     const relations = hand.slice(1).map((right,i)=>elementRelation(hand[i],right));
     const powers = [100];
@@ -142,7 +149,7 @@
       powers.push(powers[powers.length-1]+relation.change);
     }
     const triple=hand.every(element=>element===hand[0])?hand[0]:null;
-    const finalPower=powers[powers.length-1]+(triple?tripleBonus:0);
+    const finalPower=triple?triplePower:powers[powers.length-1];
     return {relations,powers,finalPower,triple};
   }
   function renderHandMatch(hand){
@@ -160,7 +167,7 @@
     badge.dataset.kind=triple?'triple':'pair';
     const label=elements[triple || pair][1];
     const message=triple
-      ?label+t(' 삼연')+' +'+tripleBonus+(isEnglish?' pp':'%p')
+      ?label+t(' 삼연')+' '+triplePower+'%'
       :label+t(heldPair?' 삼연 확률 20%':' 두 장');
     if(badge.textContent!==message)badge.textContent=message;
   }
@@ -808,7 +815,7 @@
     return id!==s.protagonist && id!==s.actor && s.hp[id]>0;
   }
   function canPickSupport(){
-    return !inputLocked() && canAct(s.actor) && isAttackMove() && !s.attackSupportSpent && Boolean(party.yeon);
+    return !inputLocked() && canAct(s.actor) && isAttackMove() && !evaluateHand(s.hand).triple && !s.attackSupportSpent && Boolean(party.yeon);
   }
   function renderSupportPicker(){
     const hand=evaluateHand(s.hand);
@@ -1070,17 +1077,19 @@
     const blocked=Math.min(incoming,guard);
     return {technique,incoming,blocked,damage:incoming-blocked,match};
   }
-  function forecast({finalPower},supportId=pendingSupport){
+  function forecast({finalPower,triple},supportId=pendingSupport){
+    const effect=tripleEffects[triple];
+    const bypass=triple && {kind:'none',label:t('상성 무시'),description:t('삼연으로 전투 위력 300% 고정'),change:0,factor:1};
     const actor=party[s.actor];
     const weapon=combatGear(s.actor);
-    const support=!s.attackSupportSpent && isAttackMove() && eligibleSupport(supportId)?party[supportId]:null;
+    const support=!triple && !s.attackSupportSpent && isAttackMove() && eligibleSupport(supportId)?party[supportId]:null;
     const path=[{name:t('셋째 패'),shortName:t('셋째 패'),element:s.hand[2]}];
     if(support)path.push({support:true,name:t('지원 ')+support.name,shortName:support.name,element:support.element});
     path.push(
       {name:t('행동 ')+actor.name,shortName:actor.name,element:actor.element},
       {name:itemName(weapon),shortName:t('장비'),element:(weaponElements[weapon.kind] || party[s.actor].element)}
     );
-    const relations=path.slice(1).map((node,i)=>elementRelation(path[i].element,node.element));
+    const relations=path.slice(1).map((node,i)=>bypass || elementRelation(path[i].element,node.element));
     const pathPowers=[finalPower];
     for(const relation of relations)pathPowers.push(pathPowers[pathPowers.length-1]+relation.change);
     const combatPower=Math.max(0,pathPowers[pathPowers.length-1]);
@@ -1111,8 +1120,10 @@
     }
     const canIntercept=s.markedTarget && s.markedTarget!==s.actor && s.hp[s.markedTarget]>0 && !s.coverer;
     const skillCover=Boolean(skill && canIntercept && (skill.intercept || (s.job[s.actor]==='warden' && s.markedTarget===s.protagonist)));
+    const missingHp=growthStats(healTarget).maxHp-s.hp[healTarget];
+    heal=Math.min(effect?.heal ?? 0,missingHp);
     if(skill && s.job[s.actor]==='warden'){
-      heal=Math.min(stats.healing,growthStats(healTarget).maxHp-s.hp[healTarget]);
+      heal=Math.min(heal+stats.healing,missingHp);
       title=actor.name+' · '+skill.skill;
       note=party[healTarget].name+t(' 회복 +')+heal+(skillCover?' · '+party[s.protagonist].name+t('의 단독 공격을 대신 받는다.'):'');
     }else if(skill && s.job[s.actor]==='mystic'){
@@ -1124,14 +1135,14 @@
     }else if(guarding){
       block=(skill?.extraBlock ?? 0)+stats.defense+(weapon.guardBlock ?? 0)+scaled('earth',4)+(trait==='defense'?traitBonus:0)+(element==='earth'?linkBonus:0);
       const recovery=(weapon.guardHeal ?? 0)+scaled('water',stats.healing)+(trait==='healing'?traitBonus:0)+(element==='water'?linkBonus:0);
-      heal=Math.min(recovery+(skill?.aid?stats.healing:skill?.extraHeal ?? 0),growthStats(healTarget).maxHp-s.hp[healTarget]);
-      title=actor.name+' · '+(skill?.skill ?? t('기운 갈무리'));note=t('방어량 ')+block+(skillCover?' · '+party[s.markedTarget].name+t(' 엄호'):'');
+      heal=Math.min(heal+recovery+(skill?.aid?stats.healing:skill?.extraHeal ?? 0),missingHp);
+      title=actor.name+' · '+(skill?.skill ?? t('기운 갈무리'));note=t('방어량 ')+(block+(effect?.block ?? 0))+(skillCover?' · '+party[s.markedTarget].name+t(' 엄호'):'');
       if(heal || has('water') || weapon.guardHeal)note+=' · '+party[healTarget].name+t(' 회복 +')+heal;
     }else if(weapon.kind==='bow'){
       const root=has('wood');
       if(root){
         vineHit='bind';
-        vinesAfter=Math.max(vinesAfter,weapon.vineDuration+linkBonus);
+        vinesAfter=Math.max(vinesAfter,weapon.vineDuration+linkBonus,effect?.duration ?? 0);
       }
       const base=attackPower+(root?2:0);
       baseDamage=base+(skill?6:0);
@@ -1159,21 +1170,27 @@
       title=actor.name+(weapon.kind==='shield'?t(' · 방패 밀치기'):t(' · 몸통 밀치기'));
       note=itemEffect(weapon);
     }
+    if(effect?.duration){
+      vineHit='bind';
+      vinesAfter=Math.max(vinesAfter,effect.duration);
+    }
+    block+=effect?.block ?? 0;
     let linkLabel='';
     if(linkFrom){
       const unit=element==='wood'?(isEnglish?' exchange':'공방'):'';
       linkLabel=t(linkEffect.name)+' ('+t(linkEffect.stat)+' +'+linkBonus+unit+')';
       title+=' · '+linkLabel;
     }
-    const targetRelation=damageMatch((weaponElements[weapon.kind] || party[s.actor].element),foe.element);
+    const targetRelation=bypass || damageMatch((weaponElements[weapon.kind] || party[s.actor].element),foe.element);
     const damageFactor=targetRelation.factor;
-    const beforeAffinity=Math.round(baseDamage*combatPower/100);
+    const beforeAffinity=Math.round(baseDamage*combatPower/100)+(effect?.damage ?? 0);
     const damage=Math.round(beforeAffinity*damageFactor);
     const interrupted=damage>0 && damage>=s.enemy;
     const blocked=Math.min(incoming,block);
-    const received=interrupted?0:incoming-blocked;
+    const counterCancelled=Boolean(effect?.cancelCounter);
+    const received=interrupted || counterCancelled?0:incoming-blocked;
     const traitLabel=trait?elements[actor.element][1]+t(' 특성 · ')+(trait==='attack'?t('공격력'):trait==='defense'?t('방어량'):t('회복량'))+' +'+traitBonus:'';
-    return {supportId:support?supportId:null,guarding,traitLabel,damage,heal,healTarget,skillCover,block,vineHit,vinesAfter,linkFrom,linkLabel,nextTrace,title,note,received,path,relations,pathPowers,combatPower,targetRelation,damageFactor,beforeAffinity,incomingMatch,incoming,blocked,interrupted};
+    return {triple,counterCancelled,supportId:support?supportId:null,guarding,traitLabel,damage,heal,healTarget,skillCover,block,vineHit,vinesAfter,linkFrom,linkLabel,nextTrace,title,note,received,path,relations,pathPowers,combatPower,targetRelation,damageFactor,beforeAffinity,incomingMatch,incoming,blocked,interrupted};
   }
   function powerDelta(points){
     const sign=points>0?'+':points<0?'−':'±';
@@ -1253,8 +1270,15 @@
     const gearChange=action.pathPowers[action.pathPowers.length-1]-action.pathPowers[support?2:0];
     const supportLabel=support?t('지원 ')+support.shortName:s.attackSupportSpent?t('지원 사용 완료'):party.yeon?t('＋ 지원'):t('지원 없음');
     for(const summary of [$('combatPower'),$('mobilePower')]){
-      const start=document.createElement('span'), middle=document.createElement(party.yeon?'button':'span'), end=document.createElement('span');
+      const start=document.createElement('span'), end=document.createElement('span');
+      if(action.triple){
+        start.textContent=(isEnglish?'Combat ':'전투 ')+action.combatPower+'%';
+        end.textContent=t(tripleEffects[action.triple].label);
+        summary.replaceChildren(start,document.createTextNode(t('상성 무시')),end);
+        continue;
+      }
       start.textContent=t('슬롯 ')+action.pathPowers[0]+'%';
+      const middle=document.createElement(party.yeon?'button':'span');
       middle.textContent=supportLabel+(support?' '+powerDelta(supportChange):party.yeon?' '+(s.attackSupportSpent?'0/1':'1/1'):'');
       if(support){
         middle.title=action.path.slice(0,3).map(node=>node.name).join(' → ')+' · '+
@@ -1333,7 +1357,7 @@
     $('intent').textContent=phaseText || (s.outcome?t('전투 종료'):enc.foe+' · '+name+t(' 준비 (기본 피해 ')+power+')');
     $('intent').dataset.short=phaseText || (s.outcome?t('전투 종료'):name+' · '+t('피해 ')+power);
     const defender=party[s.actor];
-    $('incomingPreview').textContent=inputLocked()?'':enc.foe+'('+elements[enc.element][1]+') → '+defender.name+'('+elements[defender.element][1]+') · '+f.incomingMatch.label+' ×'+f.incomingMatch.factor+' · '+(f.interrupted?t('선제 처치로 받을 피해 0'):t('상성 적용 ')+f.incoming+(f.block?t(' − 방어 ')+f.blocked:'')+t(' → 받을 피해 ')+f.received);
+    $('incomingPreview').textContent=inputLocked()?'':enc.foe+'('+elements[enc.element][1]+') → '+defender.name+'('+elements[defender.element][1]+') · '+f.incomingMatch.label+' ×'+f.incomingMatch.factor+' · '+(f.interrupted?t('선제 처치로 받을 피해 0'):f.counterCancelled?t('반격 차단'):t('상성 적용 ')+f.incoming+(f.block?t(' − 방어 ')+f.blocked:'')+t(' → 받을 피해 ')+f.received);
     const marked=s.markedTarget;
     let soloNotice='', shortNotice='';
     if(marked && !s.outcome && s.enemy>0 && s.hp[marked]>0){
@@ -1690,29 +1714,43 @@
     if(f.supportId)spendAttackSupport();
     pendingSupport=null;
     if(f.traitLabel)log(()=>turnLabel()+' · '+actor.name+' · '+forecasts[language].traitLabel);
-    const hitEnemy=()=>{
+    const applyAllyImpact=()=>{
       s.enemy=Math.max(0,s.enemy-f.damage);
       if(f.vineHit){
         s.vines=f.vinesAfter;
         window.battleArt.showVineHit(f.vineHit);
       }
       const match=f.damage!==f.beforeAffinity?f.targetRelation:null;
-      window.battleArt.showDamage('enemy',f.damage,{match});
-      return inBothLanguages(()=>encounters[s.stage].foe+t(' 피해 ')+f.damage);
+      if(f.damage || isAttackMove())window.battleArt.showDamage('enemy',f.damage,{match});
+      if(f.heal){
+        s.hp[f.healTarget]+=f.heal;
+        window.battleArt.showHeal(f.healTarget,f.heal);
+      }
     };
     const usingSkill=s.move==='skill';
     const skillMotion=usingSkill && jobs[s.job[s.actor]].motion;
     const channeling=usingSkill && s.job[s.actor]==='mystic';
+    const allyStep=(label,kind,describe)=>showStep(forecasts,label,kind,()=>{
+      applyAllyImpact();
+      const detail=describe();
+      if(f.triple){
+        const effectDetail=inBothLanguages(()=>f.triple==='water'
+          ?party[f.healTarget].name+t(' 회복 +')+f.heal
+          :t(tripleEffects[f.triple].label));
+        for(const lang of ['ko','en']){
+          detail[lang]+=' · '+catalogs[lang].elements[f.triple][1]+translate(' 삼연',lang)+' ('+effectDetail[lang]+')';
+        }
+      }
+      return detail;
+    });
     if(usingSkill)s.skillUsed[s.actor]=true;
     if(usingSkill && s.job[s.actor]==='warden'){
       if(f.skillCover)s.coverer=s.actor;
-      await showStep(forecasts,title,skillMotion,()=>{
-        s.hp[f.healTarget]+=f.heal;
-        window.battleArt.showHeal(f.healTarget,f.heal);
+      await allyStep(title,skillMotion,()=>{
         return inBothLanguages(()=>party[f.healTarget].name+t(' 회복 +')+f.heal+(f.skillCover?t(' · 엄호 준비'):''));
       });
     }else if(channeling){
-      await showStep(forecasts,title,skillMotion,()=>{
+      await allyStep(title,skillMotion,()=>{
         const gain=Math.min(10,30-s.heroQi);
         s.heroQi+=gain;
         return inBothLanguages(()=>t('내공 +')+gain+t(' · 다음 공방 첫 패 목'));
@@ -1720,19 +1758,17 @@
     }else if(s.move==='cover'){
       if(s.actor==='hero')s.bag.token--;else s.yeonCoverUses--;
       s.coverer=s.actor;
-      await showStep(forecasts,title,'guard',()=>inBothLanguages(()=>party[s.markedTarget].name+t(' 엄호 준비')));
+      await allyStep(title,'guard',()=>inBothLanguages(()=>party[s.markedTarget].name+t(' 엄호 준비')));
     }else if(guarded){
       s.roundGuard[s.actor]=f.block;
       if(f.skillCover)s.coverer=s.actor;
-      await showStep(forecasts,()=>usingSkill || f.linkFrom?title():actor.name+t(' · 방어'),skillMotion || 'guard',()=>{
-        s.hp[f.healTarget]+=f.heal;
-        window.battleArt.showHeal(f.healTarget,f.heal);
+      await allyStep(()=>usingSkill || f.linkFrom?title():actor.name+t(' · 방어'),skillMotion || 'guard',()=>{
         return inBothLanguages(()=>(f.heal?party[f.healTarget].name+t(' 회복 +')+f.heal+' · ':'')+actor.name+t(' 방어량 ')+f.block+(f.skillCover?t(' · 엄호 준비'):''));
       });
     }else{
-      await showStep(forecasts,title,skillMotion || combatGear(s.actor).kind,hitEnemy);
+      await allyStep(title,skillMotion || combatGear(s.actor).kind,()=>inBothLanguages(()=>encounters[s.stage].foe+t(' 피해 ')+f.damage));
     }
-    if(!f.interrupted){
+    if(!f.interrupted && !f.counterCancelled){
       await showStep(forecasts,()=>encounters[s.stage].foe+' · '+attack()[0],'enemy',()=>{
         s.hp[s.actor]=Math.max(0,s.hp[s.actor]-f.received);
         window.battleArt.showDamage(s.actor,f.received,{blocked:f.blocked,match:f.incomingMatch});
