@@ -1519,7 +1519,7 @@
     }
     requestAnimationFrame(follow);
   }
-  function playTripleCue(audio,element,phase){
+  function combatSounds(audio){
     const start=audio.currentTime;
     function strike(source,offset,duration,volume,filter=null){
       const at=start+offset, end=at+duration;
@@ -1555,6 +1555,50 @@
       filter.frequency.exponentialRampToValueAtTime(to,start+offset+duration);
       strike(source,offset,duration,volume,filter);
     }
+    return {tone,noise};
+  }
+  function playWeaponCue(audio,kind){
+    const {tone,noise}=combatSounds(audio);
+    switch(kind){
+      case 'spear':
+        noise(0,.085,6200,1400,.25);
+        tone(.012,.085,1100,360,.10,'triangle');
+        break;
+      case 'bow':
+        noise(0,.032,2800,650,.24);
+        tone(0,.10,290,135,.19,'triangle');
+        tone(.022,.075,620,465,.047);
+        break;
+      case 'sword':
+        noise(0,.13,7400,1900,.19);
+        tone(.014,.16,1450,970,.077);
+        break;
+      case 'shield':
+        tone(0,.15,275,120,.18,'triangle');
+        noise(0,.07,2300,480,.18);
+        break;
+      case 'armor':
+        tone(0,.17,180,85,.21);
+        noise(0,.10,1350,310,.22);
+        break;
+    }
+  }
+  function playIncomingCue(audio,damage,blocked){
+    const {tone,noise}=combatSounds(audio);
+    if(blocked>0){
+      noise(0,.035,5300,1400,.19);
+      tone(0,.20,740,690,.14,'triangle');
+      tone(0,.14,1680,1600,.07);
+    }
+    if(damage>0){
+      const at=blocked>0 ? .045 : 0;
+      const volume=blocked>0 ? .12 : .23;
+      tone(at,.15,200,75,volume);
+      noise(at,.09,1950,360,volume);
+    }
+  }
+  function playTripleCue(audio,element,phase){
+    const {tone,noise}=combatSounds(audio);
     if(phase==='impact'){
       switch(element){
         case 'wood':
@@ -1624,12 +1668,12 @@
         break;
     }
   }
-  async function soundTriple(element,ready,phase='reveal'){
+  async function playWhenReady(ready,cue,...args){
     if(!ready)return;
     const landed=performance.now();
     const audio=await ready;
     if(!audio || audio.state!=='running' || document.hidden || performance.now()-landed>180)return;
-    playTripleCue(audio,element,phase);
+    cue(audio,...args);
   }
   async function reroll(){
     if(inputLocked()||!heroCanReroll()||s.locks.every(Boolean))return;
@@ -1667,7 +1711,7 @@
       s.hand=nextHand;
       $('live').textContent=log(()=>party[s.protagonist].name+t(' 내공 10 소모 · ')+describeHand());
       render();
-      if(triple)soundTriple(triple,audioReady);
+      if(triple)playWhenReady(audioReady,playTripleCue,triple);
     }
   }
   let allocations=[];
@@ -1882,7 +1926,9 @@
       if(f.triple){
         const receiver=f.triple==='water'?f.healTarget:f.triple==='earth'?s.actor:'enemy';
         window.battleArt.showTriple(f.triple,receiver);
-        soundTriple(f.triple,actionAudio,'impact');
+        playWhenReady(actionAudio,playTripleCue,f.triple,'impact');
+      }else if(isAttackMove()){
+        playWhenReady(actionAudio,playWeaponCue,combatGear(s.actor).kind);
       }
       s.enemy=Math.max(0,s.enemy-f.damage);
       if(f.vineHit){
@@ -1937,10 +1983,14 @@
     }else{
       await allyStep(title,skillMotion || combatGear(s.actor).kind,()=>inBothLanguages(()=>encounters[s.stage].foe+t(' 피해 ')+f.damage));
     }
+    const hitPartyMember=(target,damage,options)=>{
+      s.hp[target]=Math.max(0,s.hp[target]-damage);
+      window.battleArt.showDamage(target,damage,options);
+      playWhenReady(actionAudio,playIncomingCue,damage,options.blocked);
+    };
     if(!f.interrupted && !f.counterCancelled){
       await showStep(forecasts,()=>encounters[s.stage].foe+' · '+attack()[0],'enemy',()=>{
-        s.hp[s.actor]=Math.max(0,s.hp[s.actor]-f.received);
-        window.battleArt.showDamage(s.actor,f.received,{blocked:f.blocked,match:f.incomingMatch});
+        hitPartyMember(s.actor,f.received,{blocked:f.blocked,match:f.incomingMatch});
         if(s.hp[s.actor]===0 && s.coverer===s.actor){s.coverer=null;log(()=>actor.name+t(' 전투 불능으로 엄호 해제'));}
         if(s.markedTarget===s.actor && s.hp[s.actor]===0){
           s.coverer=null;
@@ -1967,8 +2017,7 @@
         const strike=soloStrike(target);
         s.soloTarget=target;
         await showStep(forecasts,()=>encounters[s.stage].foe+t(' 단독 공격 · ')+(encounters[s.stage].solo ?? encounters[s.stage].attacks[0])[0],'enemy',()=>{
-          s.hp[target]=Math.max(0,s.hp[target]-strike.damage);
-          window.battleArt.showDamage(target,strike.damage,{
+          hitPartyMember(target,strike.damage,{
             blocked:strike.blocked,match:strike.match,protectedActor:s.coverer?s.markedTarget:null
           });
           return inBothLanguages(()=>party[target].name+(s.coverer?t(' 엄호 피해 '):t(' 피해 '))+strike.damage+(strike.blocked?' ('+strike.blocked+t(' 방어)'):''));
@@ -1997,7 +2046,7 @@
     }
     render();
     const dealtTriple=tripleElement(s.hand);
-    if(dealtTriple)soundTriple(dealtTriple,actionAudio);
+    if(dealtTriple)playWhenReady(actionAudio,playTripleCue,dealtTriple);
   }
   slotButtons.forEach((btn,i)=>btn.onclick=()=>toggle(i));
   actors.onclick=event=>{
