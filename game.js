@@ -997,6 +997,8 @@
       {name:itemName(weapon),shortName:t('장비'),element:(weaponElements[weapon.kind] || party[s.actor].element)}
     );
     const relations=path.slice(1).map((node,i)=>elementRelation(path[i].element,node.element));
+    const gearLink=relations[relations.length-1];
+    if(gearLink.kind==='feeds')gearLink.change=30;
     const pathPowers=[finalPower];
     for(const relation of relations)pathPowers.push(pathPowers[pathPowers.length-1]+relation.change);
     const combatPower=Math.max(0,pathPowers[pathPowers.length-1]);
