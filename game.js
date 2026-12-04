@@ -142,13 +142,16 @@
     metal:{label:'반격 차단',cancelCounter:true},
     water:{label:'최대 6 추가 회복',heal:6}
   };
+  function tripleElement(hand){
+    return hand.every(element=>element===hand[0])?hand[0]:null;
+  }
   function evaluateHand(hand){
     const relations = hand.slice(1).map((right,i)=>elementRelation(hand[i],right));
     const powers = [100];
     for(const relation of relations){
       powers.push(powers[powers.length-1]+relation.change);
     }
-    const triple=hand.every(element=>element===hand[0])?hand[0]:null;
+    const triple=tripleElement(hand);
     const finalPower=triple?triplePower:powers[powers.length-1];
     return {relations,powers,finalPower,triple};
   }
@@ -1516,23 +1519,82 @@
     }
     requestAnimationFrame(follow);
   }
-  async function soundTriple(ready){
+  function playTripleCue(audio,element){
+    const start=audio.currentTime;
+    function strike(source,offset,duration,volume,filter=null){
+      const at=start+offset, end=at+duration;
+      const gain=audio.createGain();
+      gain.gain.setValueAtTime(.0001,at);
+      gain.gain.exponentialRampToValueAtTime(volume,at+.004);
+      gain.gain.exponentialRampToValueAtTime(.0001,end);
+      if(filter)source.connect(filter);
+      (filter || source).connect(gain).connect(audio.destination);
+      source.onended=()=>{source.disconnect();filter?.disconnect();gain.disconnect();};
+      source.start(at);source.stop(end);
+    }
+    function tone(offset,duration,from,to,volume,type='sine'){
+      const oscillator=audio.createOscillator();
+      oscillator.type=type;
+      oscillator.frequency.setValueAtTime(from,start+offset);
+      oscillator.frequency.exponentialRampToValueAtTime(to,start+offset+duration*.55);
+      strike(oscillator,offset,duration,volume);
+    }
+    function noise(offset,duration,from,to,volume){
+      const buffer=audio.createBuffer(1,Math.ceil(audio.sampleRate*duration),audio.sampleRate);
+      const samples=buffer.getChannelData(0);
+      // Local noise generator keeps sound synthesis independent of tile draws and loot.
+      let seed=317+Math.round(offset*1000);
+      for(let i=0;i<samples.length;i++){
+        seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+        samples[i]=seed/2147483648-1;
+      }
+      const source=audio.createBufferSource(), filter=audio.createBiquadFilter();
+      source.buffer=buffer;
+      filter.type='lowpass';
+      filter.frequency.setValueAtTime(from,start+offset);
+      filter.frequency.exponentialRampToValueAtTime(to,start+offset+duration);
+      strike(source,offset,duration,volume,filter);
+    }
+    switch(element){
+      case 'wood':
+        // Three hollow taps, each with a short, higher wooden resonance.
+        for(const [at,pitch] of [[0,530],[.085,670],[.24,450]]){
+          tone(at,.12,pitch,pitch*.88,.21,'triangle');
+          tone(at,.049,pitch*2.65,pitch*2.4,.064);
+        }
+        break;
+      case 'fire':
+        tone(0,.19,190,58,.24);
+        noise(0,.30,5900,540,.48);
+        for(const at of [.042,.117,.206,.31])noise(at,.041,7800,1400,.26);
+        break;
+      case 'earth':
+        for(const [at,pitch] of [[0,140],[.24,105]]){
+          tone(at,.38,pitch,pitch*.55,.29);
+          tone(at,.17,pitch*2.7,pitch*1.65,.11,'triangle');
+          noise(at,.16,1400,210,.22);
+        }
+        break;
+      case 'metal':
+        // Inharmonic partials from one strike decay into a bright ring.
+        for(const [pitch,tail,volume] of [[810,.83,.16],[1875,.64,.088],[2970,.42,.06],[4080,.19,.036]]){
+          tone(0,tail,pitch,pitch*.997,volume);
+        }
+        break;
+      case 'water':
+        for(const [at,pitch] of [[0,730],[.22,980]]){
+          tone(at,.14,pitch*.65,pitch*1.65,.19);
+          tone(at+.034,.30,pitch*1.65,pitch*1.65,.075);
+        }
+        break;
+    }
+  }
+  async function soundTriple(element,ready){
     if(!ready)return;
     const landed=performance.now();
     const audio=await ready;
     if(!audio || audio.state!=='running' || document.hidden || performance.now()-landed>180)return;
-    const start=audio.currentTime;
-    [523.25,659.25,783.99,1046.50].forEach((frequency,i)=>{
-      const at=start+i*.045, end=at+(i===3 ? .48 : .26);
-      const tone=audio.createOscillator(), gain=audio.createGain();
-      tone.frequency.value=frequency;
-      gain.gain.setValueAtTime(.0001,at);
-      gain.gain.exponentialRampToValueAtTime(i===3 ? .065 : .045,at+.012);
-      gain.gain.exponentialRampToValueAtTime(.0001,end);
-      tone.connect(gain).connect(audio.destination);
-      tone.onended=()=>{tone.disconnect();gain.disconnect();};
-      tone.start(at);tone.stop(end);
-    });
+    playTripleCue(audio,element);
   }
   async function reroll(){
     if(inputLocked()||!heroCanReroll()||s.locks.every(Boolean))return;
@@ -1540,7 +1602,7 @@
     const nextHand=previous.map((key,i)=>s.locks[i]?key:pick());
     const held=previous.filter((_,i)=>s.locks[i]);
     const pairSpin=held.length===2 && held[0]===held[1];
-    const triple=nextHand.every(key=>key===nextHand[0]);
+    const triple=tripleElement(nextHand);
     s.heroQi-=10;
     rolling=!matchMedia('(prefers-reduced-motion: reduce)').matches;
     const audioReady=(rolling && pairSpin) || triple?prepareReelAudio():null;
@@ -1570,7 +1632,7 @@
       s.hand=nextHand;
       $('live').textContent=log(()=>party[s.protagonist].name+t(' 내공 10 소모 · ')+describeHand());
       render();
-      if(triple)soundTriple(audioReady);
+      if(triple)soundTriple(triple,audioReady);
     }
   }
   let allocations=[];
@@ -1771,6 +1833,7 @@
     if(inputLocked()||!canAct(s.actor))return;
     if(s.move==='cover' && !canCover(s.actor))return;
     if(s.move==='skill' && !canUseSkill())return;
+    const nextDealAudio=prepareReelAudio();
     const hand=evaluateHand(s.hand);
     const forecasts=inBothLanguages(()=>forecast(hand));
     const f=forecasts[language];
@@ -1897,6 +1960,8 @@
       log(()=>t('덩굴이 감겼다. ')+party[s.actor].name+t('의 화 창으로 불을 붙일 수 있다.'));
     }
     render();
+    const dealtTriple=tripleElement(s.hand);
+    if(dealtTriple)soundTriple(dealtTriple,nextDealAudio);
   }
   slotButtons.forEach((btn,i)=>btn.onclick=()=>toggle(i));
   actors.onclick=event=>{
