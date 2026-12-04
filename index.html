@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#eeeadf">
 <title>오행기행 · 청죽림 전투</title>
-<link rel="stylesheet" href="style.css?v=support-power-1">
-<script defer src="locale.js?v=opening-hand-1"></script>
-<script defer src="landscape.js?v=armor-slot-1"></script>
-<script defer src="game.js?v=opening-hand-1"></script>
+<link rel="stylesheet" href="style.css?v=chapter-one-story-1">
+<script defer src="locale.js?v=chapter-one-story-1"></script>
+<script defer src="landscape.js?v=chapter-one-story-1"></script>
+<script defer src="game.js?v=chapter-one-story-1"></script>
 </head>
 <body>
 <svg class="element-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
@@ -84,6 +84,12 @@
 </div>
 <button id="beginJourney" type="submit" class="primary">여정 시작</button>
 </form></dialog>
+<dialog id="chapterStory" aria-labelledby="storyTitle" aria-describedby="storyText">
+<div class="story-art"><canvas id="storyScene" width="336" height="144" aria-hidden="true"></canvas><button data-language-toggle type="button" lang="en">EN</button></div>
+<div class="story-copy"><div class="eyebrow">제1장 · 청죽림</div>
+<div aria-live="polite" aria-atomic="true"><h2 id="storyTitle"></h2><p id="storyText"></p></div>
+<button id="storyNext" class="primary" type="button" autofocus></button></div>
+</dialog>
 <dialog id="arrival" aria-labelledby="arrivalTitle" aria-describedby="arrivalStory">
 <canvas id="arrivalScene" width="224" height="86" aria-hidden="true"></canvas>
 <h2 id="arrivalTitle"></h2><p id="arrivalStory"></p>

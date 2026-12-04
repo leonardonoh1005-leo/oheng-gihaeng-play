@@ -1,6 +1,18 @@
 // English UI strings. Combat state and item keys are independent of the display language.
 (()=>{
   const english={
+  "제1장 · 청죽림": "Chapter I · Bamboo Grove",
+  "꺼진 봉화": "The dark beacon",
+  "오늘 밤, 미르는 고개를 넘어오는 약장수 일행을 마중하기로 했다. 그런데 길잡이가 되어 줄 봉화가 보이지 않는다. 미르는 등잔에 불을 붙였다. “길을 잃기 전에 내가 먼저 올라가야겠다.”": "Mir promised to meet the medicine peddlers coming over the pass tonight. The beacon that guides them has gone dark. He lights his lamp. “I can reach the top before they lose their way.”",
+  "봉화대로 출발": "Take the mountain path",
+  "다시 타오른 봉화": "A light on the ridge",
+  "등잔의 마지막 불씨가 마른 장작에 옮겨붙는다. 잠시 뒤, 고갯길 저편에 등불이 하나둘 나타난다. 약장수들이 불빛을 따라 무사히 돌아왔다.": "The last flame in the lamp catches on the dry wood. Across the pass, lanterns appear one by one. The peddlers have found their way home.",
+  "산 아래를 바라본다": "Look down into the valley",
+  "물안개 속의 종소리": "A bell in the mist",
+  "뎅―. 산 아래 물안개 속에서 저녁 종이 한 번 울린다. 미르는 등잔을 내린다. 저곳의 종루는 삼십 년 전, 마을과 함께 물에 잠겼다.": "A single bell tolls from the mist below. Mir lowers his lamp. Thirty years ago, that bell tower sank beneath the water with the rest of the village.",
+  "적염호가 물러난 자리, 봉화대의 마른 장작이 등잔불을 기다린다.": "The Ember Tiger retreats. A stack of dry wood waits for a spark from the lamp.",
+  "봉화에 불을 붙인다": "Light the beacon",
+
   "첫 공방 패": "Opening hand",
   "캐릭터 정보": "Character sheet",
   "장비 보기": "View gear",

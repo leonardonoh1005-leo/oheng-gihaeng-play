@@ -1354,7 +1354,7 @@
     if(outcome==='advance'){
       info=[record,enc.area+t(' 돌파'),t('다음 상대는 ')+next.foe+' ('+elements[next.element][1]+t(')입니다. 생존한 일행은 이동 중 체력을 최대 8 회복하며, 남은 내공은 이어집니다.'),s.stage===0?t('첫 동료 만나기'):t('다음 스테이지로')];
     }else if(outcome==='win'){
-      info=[record,t('제1장 완료 · 봉화대 탈환'),t('적염호가 물러나고 봉화가 다시 타오른다. 청죽림의 다섯 전투를 돌파했다.'),t('처음부터 다시')];
+      info=[record,t('제1장 완료 · 봉화대 탈환'),t('적염호가 물러난 자리, 봉화대의 마른 장작이 등잔불을 기다린다.'),t('봉화에 불을 붙인다')];
     }else{
       info=[record,t('전투 패배'),t('일행이 쓰러졌습니다. 다시 도전하면 청죽림의 길목에서 시작합니다.'),t('다시 도전')];
     }
@@ -1577,15 +1577,71 @@
     render();
     continueAfterVictory();
   };
+  const storyBeats={
+    opening:['꺼진 봉화','오늘 밤, 미르는 고개를 넘어오는 약장수 일행을 마중하기로 했다. 그런데 길잡이가 되어 줄 봉화가 보이지 않는다. 미르는 등잔에 불을 붙였다. “길을 잃기 전에 내가 먼저 올라가야겠다.”','봉화대로 출발'],
+    beacon:['다시 타오른 봉화','등잔의 마지막 불씨가 마른 장작에 옮겨붙는다. 잠시 뒤, 고갯길 저편에 등불이 하나둘 나타난다. 약장수들이 불빛을 따라 무사히 돌아왔다.','산 아래를 바라본다'],
+    bell:['물안개 속의 종소리','뎅―. 산 아래 물안개 속에서 저녁 종이 한 번 울린다. 미르는 등잔을 내린다. 저곳의 종루는 삼십 년 전, 마을과 함께 물에 잠겼다.','처음부터 다시']
+  };
+  const story=$('chapterStory');
+  function renderStoryText(){
+    const [title,body,action]=storyBeats[story.dataset.beat];
+    $('storyTitle').textContent=t(title);
+    $('storyText').textContent=t(body);
+    $('storyNext').textContent=t(action);
+  }
+  function showStory(beat){
+    story.dataset.beat=beat;
+    renderStoryText();
+    if(!story.open)story.showModal();
+    window.battleArt.chapterScene($('storyScene'),beat);
+  }
+  function soundValleyBell(){
+    const Audio=window.AudioContext || window.webkitAudioContext;
+    if(!Audio)return;
+    // Begin on the player's gesture so mobile browsers can play the bell.
+    let audio;
+    try{audio=new Audio();}catch{return;}
+    audio.resume().then(()=>{
+      const start=audio.currentTime;
+      for(const [frequency,volume,decay] of [[196,.10,3.4],[392,.035,2.5],[535,.027,1.6],[822,.018,.9]]){
+        const tone=audio.createOscillator(), envelope=audio.createGain();
+        tone.frequency.value=frequency;
+        envelope.gain.setValueAtTime(.0001,start);
+        envelope.gain.exponentialRampToValueAtTime(volume,start+.018);
+        envelope.gain.exponentialRampToValueAtTime(.0001,start+decay);
+        tone.connect(envelope).connect(audio.destination);
+        if(frequency===196)tone.onended=()=>audio.close().catch(()=>{});
+        tone.start(start);tone.stop(start+decay);
+      }
+    }).catch(()=>audio.close().catch(()=>{}));
+  }
+  story.addEventListener('cancel',e=>e.preventDefault());
+  $('storyNext').onclick=()=>{
+    const beat=story.dataset.beat;
+    if(beat==='beacon'){
+      soundValleyBell();
+      showStory('bell');
+      return;
+    }
+    story.close();
+    window.battleArt.endChapterScene();
+    if(beat==='opening')start($('heroForm').elements.affinity.value);
+    else showHeroSelect();
+  };
   $('heroForm').onchange=renderStarter;
   $('heroForm').onsubmit=e=>{
     e.preventDefault();
     if(!$('heroSelect').open)return;
     $('heroSelect').close();
-    start(e.currentTarget.elements.affinity.value);
+    showStory('opening');
   };
   $('heroSelect').addEventListener('cancel',e=>e.preventDefault());
-  $('next').onclick=()=>{result.close();if(s.outcome==='advance')nextStage();else showHeroSelect();};
+  $('next').onclick=()=>{
+    result.close();
+    if(s.outcome==='advance')nextStage();
+    else if(s.outcome==='win')showStory('beacon');
+    else showHeroSelect();
+  };
   function renderGuide(){
     $('dropRates').textContent=t('일반 장비 ')+weaponDropRates.common+t('%, 희귀 장비 ')+weaponDropRates.rare+t('%, 미획득 ')+(100-weaponDropRates.common-weaponDropRates.rare)+'%';
     document.querySelector('.guide-elements').innerHTML=keys.map(key=>'<span>'+elementIcon(key)+elements[key][0]+' '+elements[key][1]+'</span>').join('');
@@ -1593,7 +1649,8 @@
   document.addEventListener('game-language-change',()=>{
     useCatalog(document.documentElement.lang);
     renderGuide();
-    if($('heroSelect').open)renderStarter();
+    if(story.open)renderStoryText();
+    else if($('heroSelect').open)renderStarter();
     else if(s){
       refreshRoster();
       render();

@@ -58,7 +58,7 @@
       rect(art,gate-19,80,39,10,'#615b50');
       for(const x of [gate-16,gate+16]){
         rect(art,x-2,70,4,10,'#51473c');
-        poly(art,[[x-4,70],[x-3,63],[x,65],[x+3,56],[x+4,67],[x+2,71]],'#ffb751');
+        rect(art,x-4,68,8,3,'#493f39');
       }
     }
     rect(art,0,91,width,18,stage?'#81978b':'#83aca1');
@@ -763,11 +763,79 @@
   document.addEventListener('game-language-change',()=>{
     if(combatPopup)layoutPopup(combatPopup);
   });
+  let storyFrame=0;
+  function chapterScene(canvas,beat){
+    cancelAnimationFrame(storyFrame);
+    const c=canvas.getContext('2d'), w=canvas.width, h=canvas.height;
+    const opening=beat==='opening', valley=beat==='bell';
+    const start=performance.now();
+    function drawStory(now){
+      const t=reduced.matches?4:Math.min(4,(now-start)/1000);
+      const rng=random(317);
+      const sky=c.createLinearGradient(0,0,0,105);
+      sky.addColorStop(0,'#13253a');sky.addColorStop(.64,'#476173');sky.addColorStop(1,'#a49b83');
+      rect(c,0,0,w,h,sky);
+      for(let i=0;i<56;i++)rect(c,rng()*w,rng()*58,1,1,'#c5cdc1');
+      c.fillStyle='#f1ddb1';c.beginPath();c.arc(78,29,8,0,Math.PI*2);c.fill();
+      for(let layer=0;layer<3;layer++){
+        const ridge=[[0,110]];
+        for(let x=0;x<=w;x+=4){
+          const y=51+layer*14+12*Math.cos(x/(29+5*layer)+layer)+8*Math.sin(x/17+layer*3);
+          ridge.push([x,Math.round(y)]);
+        }
+        ridge.push([w,112]);poly(c,ridge,['#657b83','#465f69','#324e56'][layer]);
+      }
+      rect(c,0,96,w,48,'#476b73');
+      for(let i=0;i<100;i++)rect(c,rng()*w,96+rng()*48,2+rng()*12,1,'#68868a');
+      if(valley){
+        // The flooded belfry is barely visible above the water.
+        rect(c,159,93,3,11,'#364c51');rect(c,175,93,3,11,'#364c51');
+        poly(c,[[151,94],[161,90],[168,82],[174,89],[184,94],[179,96],[155,96]],'#293e46');
+        for(let i=0;i<20;i++)rect(c,rng()*w,94+rng()*18,14+rng()*35,1,'#96abaa');
+        for(let i=0;i<3;i++){
+          const radius=8+t*12+i*13;
+          c.strokeStyle='rgba(199,218,204,'+(.42-i*.09)+')';
+          c.beginPath();c.ellipse(168,105,radius,radius*.16,0,0,Math.PI*2);c.stroke();
+        }
+        poly(c,[[0,102],[38,113],[75,116],[115,h],[0,h]],'#213b41');
+        return schedule();
+      }
+      const base=opening?74:100, bx=opening?254:222;
+      poly(c,[[129,h],[bx-62,base+14],[bx-18,base+9],[bx+17,base+9],[w,base+24],[w,h]],'#314953');
+      rect(c,bx-15,base,30,9,'#697572');
+      rect(c,bx-17,base-3,34,4,'#b5a483');
+      rect(c,bx-10,base-7,20,4,'#514640');
+      const rise=Math.min(1,t*1.5);
+      if(!opening && rise>0){
+        const glow=c.createRadialGradient(bx,base-14,1,bx,base-14,52);
+        glow.addColorStop(0,'rgba(255,187,87,'+(.65*rise)+')');glow.addColorStop(1,'rgba(255,173,74,0)');
+        rect(c,bx-52,base-66,104,104,glow);
+        c.save();c.translate(bx,base-6);c.scale(1,rise);
+        const tip=Math.sin(t*11)*3;
+        poly(c,[[-10,0],[-12,-14],[-6,-10],[-4,-29],[0,-21],[5+tip,-36],[10,-19],[8,-11],[13,-15],[10,0]],'#ea8348');
+        poly(c,[[-6,0],[-5,-12],[0,-8],[4,-23],[7,-9],[5,0]],'#ffe09a');c.restore();
+        for(let i=0;i<4;i++)if(t>1.1+i*.35){
+          const x=70+i*9;rect(c,x,97-i*2,2,2,'#ffe3a2');
+        }
+      }
+      poly(c,[[0,108],[34,113],[63,120],[86,119],[119,125],[160,h],[0,h]],'#223c41');
+      if(opening){
+        fighter(c,54,117,'hero',null,{kind:'unarmed'},null);
+        line(c,62,102,67,105,'#aa8b5f');
+        rect(c,64,105,7,8,'#e3a45f');rect(c,66,106,3,5,'#fff1b0');
+      }
+      schedule();
+      function schedule(){if(t<4)storyFrame=requestAnimationFrame(drawStory);}
+    }
+    drawStory(start);
+  }
   function showPopup(receiver,parts,protectedActor=null){
     combatPopup={receiver,parts,protectedActor,start:performance.now()};
     layoutPopup(combatPopup);
   }
   window.battleArt={
+    chapterScene,
+    endChapterScene(){cancelAnimationFrame(storyFrame);},
     set(s,v,equipped,hp,target,jobs,selected){
       partyHp={...hp};equipment=equipped;markedTarget=target;partyJobs=jobs;
       selectedActor=selected;
