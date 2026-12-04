@@ -256,9 +256,12 @@
     s.history.length=Math.min(s.history.length,25);
     return entry[language];
   }
+  function openingHand(element){
+    const source=keys.find(key=>feeds[key]===element);
+    return [source,element,element];
+  }
   function deal(){
-    // Script the opening lesson. Subsequent draws and all rerolls are independent.
-    if(s.stage===0 && s.exchange===1)s.hand=['water','wood','wood'];
+    if(s.stage===0 && s.exchange===1)s.hand=openingHand(party[s.protagonist].element);
     else if(s.exchange===1){
       const element=party[s.actor].element;
       s.hand=[feeds[element],element,element];
@@ -374,6 +377,7 @@
       water:t('수 패로 방어하면 미르의 체력을 회복합니다. 시작 방패는 방어할 때마다 체력을 ')+weapon.guardHeal+t(' 더 회복시킵니다.')
     }[element];
     $('starterTrait').textContent=t('미르 특성 · ')+label+t(' 패가 있을 때 ')+({water:t('방어하면 회복량'),earth:t('방어하면 방어량')}[element] ?? t('공격하면 공격력'))+' +'+traitBonus;
+    $('openingHand').innerHTML=openingHand(element).map(key=>elementIcon(key)+elements[key][1]).join(' → ');
     $('starterFeeds').textContent=isEnglish?label+' feeds '+elements[feeds[element]][1]+' (+50 pp)':label+' → '+elements[feeds[element]][1]+' 상생 (+50%p)';
     $('starterChecks').textContent=isEnglish?label+' weakens '+elements[checks[element]][1]+' (−50 pp)':label+' → '+elements[checks[element]][1]+' 상극 (−50%p)';
     $('beginJourney').textContent=t('미르 · ')+label+t(' 기운으로 시작');

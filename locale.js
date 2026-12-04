@@ -1,6 +1,7 @@
 // English UI strings. Combat state and item keys are independent of the display language.
 (()=>{
   const english={
+  "첫 공방 패": "Opening hand",
   "캐릭터 정보": "Character sheet",
   "장비 보기": "View gear",
   "인물": "Party",
