@@ -944,10 +944,11 @@ button.path-arrow{
 #savedJourneyInfo{white-space:pre-line}
 #saveStatus{font-size:.85em}
 
-#supportPicker:not([hidden]){display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:8px 0;padding:8px;border:1px solid #778569;border-radius:4px}
-#supportPicker label{font-weight:700}
-#supportUses{display:block}
-#supportChoice{min-height:32px}
+#supportChoices{display:grid;gap:6px}
+#supportChoices button{display:flex;align-items:center;gap:6px}
+#supportChoices small{margin-left:auto}
+#supportChoices [aria-pressed=true]{background:#dfe8d9;border-color:#435d4c}
+.power-summary .support-link.empty{border-style:dashed}
 .power-summary .support-link{background:#294236;color:inherit;border:1px solid #809475;border-radius:4px;padding:2px 5px;font:inherit;white-space:nowrap;cursor:pointer}
 .power-summary .support-link[data-kind=feeds]{color:#b1e6a4}
 .power-summary .support-link[data-kind=checks]{color:#ffab99}

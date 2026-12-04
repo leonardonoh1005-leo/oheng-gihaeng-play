@@ -229,6 +229,7 @@
   const buttons = [...document.querySelectorAll('[data-move]')];
   const book=$('book'), result=$('result'), levelUp=$('levelUp');
   let s;
+  let pendingSupport=null;
   // The canvas uses the same contact time as the damage update.
   const impactDelay=320, skillImpactDelay=540, afterImpactDelay=850;
   const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
@@ -425,8 +426,11 @@
     s={...state,acted:new Set(state.acted)};
     party=Object.fromEntries(Object.entries(members).map(([id,element])=>[id,createMember(id,element)]));
     restoreEquipment();
-    s.supportId=party[s.supportId] && s.supportId!==s.protagonist && s.hp[s.supportId]>0?s.supportId:null;
-    s.supportUsed=s.supportUsed===true;
+    pendingSupport=null;
+    // A legacy formation change did not spend an attack assist.
+    delete s.supportId;
+    delete s.supportUsed;
+    s.attackSupportSpent=s.attackSupportSpent===true;
     journeyMenu.close();
     refreshRoster();
     render();
@@ -512,7 +516,8 @@
     const protagonist='hero';
     party={[protagonist]:createMember(protagonist,element)};
     $('effect').textContent='';
-    s={protagonist,job:{},stage:0,round:1,exchange:1,markedTarget:null,coverer:null,supportId:null,supportUsed:false,bag:{[party[protagonist].gear]:1,token:1},equipped:{[protagonist]:{weapon:party[protagonist].gear}},yeonCoverUses:1,roundGuard:{},acted:new Set(),hp:{[protagonist]:baseStats.maxHp},heroQi:30,enemy:encounters[0].hp,vines:0,move:'attack',actor:protagonist,phase:null,outcome:'',history:[]};
+    pendingSupport=null;
+    s={protagonist,job:{},stage:0,round:1,exchange:1,markedTarget:null,coverer:null,attackSupportSpent:false,bag:{[party[protagonist].gear]:1,token:1},equipped:{[protagonist]:{weapon:party[protagonist].gear}},yeonCoverUses:1,roundGuard:{},acted:new Set(),hp:{[protagonist]:baseStats.maxHp},heroQi:30,enemy:encounters[0].hp,vines:0,move:'attack',actor:protagonist,phase:null,outcome:'',history:[]};
     s.growth={[protagonist]:newGrowth(1)};
     refreshRoster();
     log(()=>t('홀로 청죽림에 들어섰다. ')+party[protagonist].name+' · '+elements[element][1]+t(' 기운'));
@@ -520,8 +525,8 @@
   }
   function nextStage(){
     s.stage++;
-    s.supportUsed=false;
-    if(!s.hp[s.supportId])s.supportId=null;
+    s.attackSupportSpent=false;
+    pendingSupport=null;
     const enc=encounters[s.stage];
     s.round=1;s.exchange=1;s.markedTarget=null;s.coverer=null;s.roundGuard={};s.acted.clear();s.enemy=enc.hp;s.vines=0;s.move='attack';s.actor=Object.keys(s.hp).find(id=>s.hp[id]>0);s.outcome='';
     for(const id of Object.keys(s.hp)){
@@ -766,40 +771,54 @@
     inventory.showModal();
     inventory.scrollTop=0;
   }
-  function renderSupportPicker(){
-    const picker=$('supportPicker'), select=$('supportChoice');
-    picker.hidden=!party.yeon;
-    if(picker.hidden)return;
-    const allies=Object.keys(party).filter(id=>id!==s.protagonist && s.hp[id]>0);
-    select.replaceChildren(new Option(t('지원 없음'),''),...allies.map(id=>
-      new Option(party[id].name+' · '+elements[party[id].element][1],id)));
-    select.value=s.hp[s.supportId]>0?s.supportId:'';
-    select.disabled=s.supportUsed || !allies.length;
-    $('applySupport').disabled=true;
-    $('supportUses').textContent=t('이번 스테이지 변경')+' '+(s.supportUsed?'0/1':'1/1');
+  function isAttackMove(){
+    return s.move==='attack' || (s.move==='skill' && jobs[s.job[s.actor]]?.action==='attack');
   }
-  $('supportChoice').onchange=()=>{
-    $('applySupport').disabled=s.supportUsed || $('supportChoice').value===(s.supportId || '');
-  };
-  $('applySupport').onclick=()=>{
-    const id=$('supportChoice').value || null;
-    if(!inventory.open || rolling || s.phase || s.outcome || s.supportUsed || id===s.supportId ||
-       (id && (id===s.protagonist || !party[id] || !s.hp[id])))return;
-    s.supportId=id;
-    s.supportUsed=true;
-    // A battle resumes from its preparation checkpoint. Keep its roster choice and spent use there too.
-    if(s.preparing && s.stage>0)saveCheckpoint('prepare');
-    else if(saveRevision){
-      const checkpoint=JSON.parse(saveRevision);
-      if(checkpoint.screen==='prepare' && checkpoint.state.stage===s.stage){
-        checkpoint.state.supportId=id;
-        checkpoint.state.supportUsed=true;
-        writeCheckpoint(checkpoint);
-      }
-    }
-    renderSupportPicker();
+  function eligibleSupport(id){
+    return id!==s.protagonist && id!==s.actor && s.hp[id]>0;
+  }
+  function canPickSupport(){
+    return !inputLocked() && canAct(s.actor) && isAttackMove() && !s.attackSupportSpent && Boolean(party.yeon);
+  }
+  function renderSupportPicker(){
+    const hand=evaluateHand(s.hand);
+    const options=[null,...Object.keys(party).filter(id=>id!==s.protagonist)];
+    $('supportChoices').replaceChildren(...options.map(id=>{
+      const button=document.createElement('button');
+      button.type='button';
+      button.className='outline';
+      button.dataset.support=id || '';
+      button.setAttribute('aria-pressed',id===pendingSupport);
+      const member=party[id];
+      button.innerHTML=id?elementIcon(member.element)+member.name+' · '+elements[member.element][1]:t('지원 없음');
+      const damage=document.createElement('small');
+      button.disabled=Boolean(id && !eligibleSupport(id));
+      damage.textContent=button.disabled?t(s.hp[id]>0?'이번 공격 담당':'전투 불능'):
+        t('예상 피해')+' '+forecast(hand,id).damage;
+      button.append(damage);
+      return button;
+    }));
+  }
+  $('supportChoices').onclick=event=>{
+    const button=event.target.closest('button[data-support]');
+    if(!button || !$('supportPicker').open || !canPickSupport())return;
+    const id=button.dataset.support || null;
+    if(id && !eligibleSupport(id))return;
+    pendingSupport=id;
+    $('supportPicker').close();
     render();
+    $('act').focus({preventScroll:true});
   };
+  $('closeSupport').onclick=()=>$('supportPicker').close();
+  function spendAttackSupport(){
+    s.attackSupportSpent=true;
+    if(!saveRevision)return;
+    const checkpoint=JSON.parse(saveRevision);
+    if(checkpoint.screen==='prepare' && checkpoint.state.stage===s.stage){
+      checkpoint.state.attackSupportSpent=true;
+      writeCheckpoint(checkpoint);
+    }
+  }
   function renderInventory(absorbOwner=$('absorbMember').value){
     clearGearDrag();
     hideItemTip();
@@ -817,7 +836,6 @@
     $('inventoryDone').disabled=Boolean(comparing);
     const roster=Object.keys(s.hp);
     renderProfile();
-    renderSupportPicker();
     $('bagItems').replaceChildren(...Object.entries(items).filter(([key])=>s.bag[key]>0).map(([key,item])=>{
       const row=document.createElement('li'),card=document.createElement('button');
       card.type='button';card.dataset.item=key;
@@ -1022,10 +1040,10 @@
     const blocked=Math.min(incoming,guard);
     return {technique,incoming,blocked,damage:incoming-blocked,match};
   }
-  function forecast({finalPower}){
+  function forecast({finalPower},supportId=pendingSupport){
     const actor=party[s.actor];
     const weapon=combatGear(s.actor);
-    const support=s.supportId!==s.actor && s.hp[s.supportId]>0?party[s.supportId]:null;
+    const support=!s.attackSupportSpent && isAttackMove() && eligibleSupport(supportId)?party[supportId]:null;
     const path=[{name:t('셋째 패'),shortName:t('셋째 패'),element:s.hand[2]}];
     if(support)path.push({support:true,name:t('지원 ')+support.name,shortName:support.name,element:support.element});
     path.push(
@@ -1106,7 +1124,7 @@
     const blocked=Math.min(incoming,block);
     const received=interrupted?0:incoming-blocked;
     const traitLabel=trait?elements[actor.element][1]+t(' 특성 · ')+(trait==='attack'?t('공격력'):trait==='defense'?t('방어량'):t('회복량'))+' +'+traitBonus:'';
-    return {guarding,traitLabel,damage,heal,healTarget,skillCover,block,vinesAfter,title,note,received,path,relations,pathPowers,combatPower,targetRelation,damageFactor,beforeAffinity,incomingMatch,incoming,blocked,interrupted};
+    return {supportId:support?supportId:null,guarding,traitLabel,damage,heal,healTarget,skillCover,block,vinesAfter,title,note,received,path,relations,pathPowers,combatPower,targetRelation,damageFactor,beforeAffinity,incomingMatch,incoming,blocked,interrupted};
   }
   function powerDelta(points){
     const sign=points>0?'+':points<0?'−':'±';
@@ -1184,11 +1202,11 @@
     // The support segment covers tile → supporter → actor. The gear link follows separately.
     const supportChange=support?action.pathPowers[2]-action.pathPowers[0]:0;
     const gearChange=action.pathPowers[action.pathPowers.length-1]-action.pathPowers[support?2:0];
-    const supportLabel=support?t('지원 ')+support.shortName:s.supportId && s.hp[s.supportId]>0?t('지원 대기')+' '+party[s.supportId].name:t('지원 없음');
+    const supportLabel=support?t('지원 ')+support.shortName:s.attackSupportSpent?t('지원 사용 완료'):party.yeon?t('＋ 지원'):t('지원 없음');
     for(const summary of [$('combatPower'),$('mobilePower')]){
       const start=document.createElement('span'), middle=document.createElement(party.yeon?'button':'span'), end=document.createElement('span');
       start.textContent=t('슬롯 ')+action.pathPowers[0]+'%';
-      middle.textContent=supportLabel+' '+powerDelta(supportChange);
+      middle.textContent=supportLabel+(support?' '+powerDelta(supportChange):party.yeon?' '+(s.attackSupportSpent?'0/1':'1/1'):'');
       if(support){
         middle.title=action.path.slice(0,3).map(node=>node.name).join(' → ')+' · '+
           action.relations.slice(0,2).map(relation=>powerDelta(relation.change)).join(' / ');
@@ -1196,13 +1214,14 @@
       if(party.yeon){
         middle.type='button';
         middle.className='support-link';
-        middle.disabled=inputLocked();
+        middle.disabled=!canPickSupport();
+        middle.classList.toggle('empty',!support && !s.attackSupportSpent);
+        middle.setAttribute('aria-haspopup','dialog');
         middle.setAttribute('aria-label',t('동료 지원')+' · '+middle.textContent);
         middle.onclick=()=>{
-          if(inputLocked())return;
-          openInventory();
-          $('supportPicker').scrollIntoView({block:'nearest'});
-          $('supportChoice').focus({preventScroll:true});
+          if(!canPickSupport())return;
+          renderSupportPicker();
+          $('supportPicker').showModal();
         };
       }
       middle.dataset.kind=supportChange>0?'feeds':supportChange<0?'checks':'none';
@@ -1339,7 +1358,8 @@
     $('invest').disabled=inputLocked();
     $('invest').textContent=t('능력치 투자 · ')+growth.points+'P';
     $('growthStats').textContent=Object.entries(statLabels).map(([key,label])=>label+' '+stats[key]).join(' · ');
-    renderAffinity(f);
+    const assistLanded=f.supportId && step && (step.detail || step.kind==='enemy');
+    renderAffinity(assistLanded?forecast(hand):f);
     $('actorTrait').textContent=f.traitLabel || t('행동할 인물');
     $('actorTrait').classList.toggle('active',Boolean(f.traitLabel));
     $('moveName').textContent=f.title;$('preview').textContent=[f.traitLabel,f.note].filter(Boolean).join(' · ');
@@ -1576,7 +1596,7 @@
   }
   async function showStep(forecasts,describeLabel,kind,impact,protectedActor=null){
     const f=forecasts[language];
-    const step={forecasts,label:inBothLanguages(describeLabel),detail:null};
+    const step={kind,forecasts,label:inBothLanguages(describeLabel),detail:null};
     s.phase=step;
     $('effect').dataset.side=kind==='enemy'?'enemy':'ally';
     render();
@@ -1599,6 +1619,8 @@
     const title=()=>forecasts[language].title;
     const actor=party[s.actor];
     const guarded=f.guarding;
+    if(f.supportId)spendAttackSupport();
+    pendingSupport=null;
     if(f.traitLabel)log(()=>turnLabel()+' · '+actor.name+' · '+forecasts[language].traitLabel);
     const hitEnemy=()=>{
       s.enemy=Math.max(0,s.enemy-f.damage);
@@ -1642,7 +1664,6 @@
       await showStep(forecasts,()=>encounters[s.stage].foe+' · '+attack()[0],'enemy',()=>{
         s.hp[s.actor]=Math.max(0,s.hp[s.actor]-f.received);
         window.battleArt.showDamage(s.actor,f.received,{blocked:f.blocked,match:f.incomingMatch});
-        if(!s.hp[s.supportId])s.supportId=null;
         if(s.hp[s.actor]===0 && s.coverer===s.actor){s.coverer=null;log(()=>actor.name+t(' 전투 불능으로 엄호 해제'));}
         if(s.markedTarget===s.actor && s.hp[s.actor]===0){
           s.coverer=null;
@@ -1670,7 +1691,6 @@
         s.soloTarget=target;
         await showStep(forecasts,()=>encounters[s.stage].foe+t(' 단독 공격 · ')+(encounters[s.stage].solo ?? encounters[s.stage].attacks[0])[0],'enemy',()=>{
           s.hp[target]=Math.max(0,s.hp[target]-strike.damage);
-          if(!s.hp[s.supportId])s.supportId=null;
           window.battleArt.showDamage(target,strike.damage,{
             blocked:strike.blocked,match:strike.match,protectedActor:s.coverer?s.markedTarget:null
           });
@@ -1705,6 +1725,7 @@
     const btn=event.target.closest('[data-actor]');
     if(!btn)return;
     if(inputLocked()||!canAct(btn.dataset.actor))return;
+    if(s.actor!==btn.dataset.actor)pendingSupport=null;
     s.actor=btn.dataset.actor;
     if(s.move==='skill' || (s.move==='cover' && !canCover(s.actor)))s.move='attack';
     render();
@@ -1713,6 +1734,7 @@
     if(inputLocked() || (btn.dataset.move==='cover' && !canCover(s.actor)))return;
     if(btn.dataset.move==='skill' && !canUseSkill())return;
     s.move=btn.dataset.move;
+    if(!isAttackMove())pendingSupport=null;
     render();
   });
   for(const option of jobOptions){
@@ -1900,6 +1922,7 @@
       refreshRoster();
       render();
       if(inventory.open)renderInventory();
+      if($('supportPicker').open)renderSupportPicker();
     }
   });
   renderGuide();
